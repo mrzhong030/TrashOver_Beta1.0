@@ -90,6 +90,10 @@ void draw() {
   // 3. 在縮放矩陣內最後繪製頂部狀態列（高度 80px，比例一致且蓋住上方溢出）
   drawTopUI();
 
+  //畫背包系統
+  drawBackpackOverlay();
+
+
   popMatrix();
 
   // 4. 用左右兩側實心遮罩蓋住橫向捲動超出 1920 寬度的地圖元素
@@ -99,6 +103,7 @@ void draw() {
     rect(0, 0, offsetX, height);
     rect(width - offsetX, 0, offsetX, height);
   }
+
 }
 
 class Item {
@@ -121,6 +126,7 @@ class Item {
 
 void mousePressed() {
   updateViewportTransform();
+  if (handleBackpackMousePressed()) return;
   if (gameState == 0) {
     handleMapMousePressed();
   } else if (gameState == 1) {
@@ -149,13 +155,14 @@ void mouseReleased() {
 }
 
 void mouseWheel(MouseEvent event) {
+  if (backpackOpen) return;
   if (gameState == 0) {
     handleMapMouseWheel(event.getCount());
   }
 }
 void keyPressed() {
   if (key == CODED) return; // 忽略 Shift / Ctrl / 方向鍵等控制鍵
-
+  handleBackpackKey();
   char c = Character.toLowerCase(key);
   if (c >= 'a' && c <= 'z') {
     cheatInputBuffer += c;
