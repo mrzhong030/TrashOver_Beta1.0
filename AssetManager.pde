@@ -16,6 +16,10 @@ PImage imgItemDevSword;
 // 對應檔案 data/boss_floor1.png ~ boss_floor5.png
 PImage[] imgBossFloor = new PImage[5];
 
+// 主角攻擊動畫：data/char_player_attack1.png ~ char_player_attack7.png
+final int PLAYER_ATTACK_FRAMES = 7;
+PImage[] imgPlayerAttack = new PImage[PLAYER_ATTACK_FRAMES];
+
 // 在 loadAll() 中加入：
 //imgItemDevSword = loadImageSafe("item_dev_sword.png");
 
@@ -61,6 +65,11 @@ void loadAll() {
   // 各樓層 BOSS 立繪
   for (int i = 0; i < imgBossFloor.length; i++) {
     imgBossFloor[i] = loadImageSafe("boss_floor" + (i + 1) + ".png");
+  }
+
+  // 主角攻擊動畫格
+  for (int i = 0; i < PLAYER_ATTACK_FRAMES; i++) {
+    imgPlayerAttack[i] = loadImageSafe("char_player_attack" + (i + 1) + ".png");
   }
   
   assetsLoaded = true;
@@ -192,6 +201,15 @@ PImage getBossImage(int floor) {
     return imgBossFloor[floor - 1];
   }
   return get("enemy_boss");
+}
+
+// 主角攻擊中回傳目前該顯示的動畫格；沒在攻擊或該格缺圖時回傳 null（改用一般立繪）
+// 7 格平均分配在整段衝撞動畫（ANIM_DURATION 幀）裡播放
+PImage getPlayerAttackFrame() {
+  if (animActor != 1 || animTimer <= 0) return null;
+  float progress = 1.0 - (float)animTimer / ANIM_DURATION;   // 0 -> 1
+  int idx = constrain(int(progress * PLAYER_ATTACK_FRAMES), 0, PLAYER_ATTACK_FRAMES - 1);
+  return imgPlayerAttack[idx];
 }
 
 // 根據敵人類型取得對應立繪圖片
