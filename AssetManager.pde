@@ -1,0 +1,200 @@
+// ============================================
+// AssetManager.pde - 美術資源熱插拔管理系統
+// 負責統一載入 data/ 資料夾內的所有圖片
+// 缺失圖片時靜默退回幾何佔位符，絕對不報錯崩潰
+// ============================================
+
+// 所有圖片資源宣告
+PImage imgPlayerMarker;
+PImage imgIconBattle, imgIconElite, imgIconBoss, imgIconEvent, imgIconStory, imgIconShop;
+PImage imgCharPlayer;
+PImage imgEnemyTissue, imgEnemyCigarette, imgEnemyBottle, imgEnemyCan, imgEnemyElite, imgEnemyBoss;
+
+PImage imgItemDevSword;
+
+// 在 loadAll() 中加入：
+//imgItemDevSword = loadImageSafe("item_dev_sword.png");
+
+// 在 get(String key) 中加入：
+//if (key.equals("item_dev_sword")) return imgItemDevSword;
+
+// 是否已完成載入
+boolean assetsLoaded = false;
+
+// 商人立繪
+PImage imgNpcMerchant;
+
+// 商品圖示
+PImage imgShopItemDefault;
+
+void loadAll() {
+  // 玩家標記
+  imgPlayerMarker = loadImageSafe("player_marker.png");
+  
+  // 商人立繪
+  imgNpcMerchant = loadImageSafe("npc_merchant.png");
+  
+  // 商品圖示
+  imgShopItemDefault = loadImageSafe("shop_item_default.png");
+  
+  // 地圖節點圖示
+  imgIconBattle   = loadImageSafe("icon_battle.png");
+  imgIconElite    = loadImageSafe("icon_elite.png");
+  imgIconBoss     = loadImageSafe("icon_boss.png");
+  imgIconEvent    = loadImageSafe("icon_event.png");
+  imgIconStory    = loadImageSafe("icon_story.png");
+  imgIconShop     = loadImageSafe("icon_shop.png");
+  
+  // 戰鬥立繪
+  imgCharPlayer   = loadImageSafe("char_player.png");
+  imgEnemyTissue  = loadImageSafe("enemy_tissue.png");
+  imgEnemyCigarette = loadImageSafe("enemy_cigarette.png");
+  imgEnemyBottle  = loadImageSafe("enemy_bottle.png");
+  imgEnemyCan     = loadImageSafe("enemy_can.png");
+  imgEnemyElite   = loadImageSafe("enemy_elite.png");
+  imgEnemyBoss    = loadImageSafe("enemy_boss.png");
+  
+  assetsLoaded = true;
+  println("AssetManager: 載入完成（缺失圖片將使用幾何佔位符）");
+}
+
+// 安全載入圖片：檔案不存在時回傳 null，不報錯
+PImage loadImageSafe(String filename) {
+  String path = "data/" + filename;
+  PImage img = loadImage(path);
+  if (img == null || img.width == 0) {
+    println("AssetManager: 找不到圖片 " + path + "，將使用幾何佔位符");
+    return null;
+  }
+  return img;
+}
+
+// 根據 key 取得圖片
+PImage get(String key) {
+  if (key.equals("player_marker")) return imgPlayerMarker;
+  if (key.equals("icon_battle")) return imgIconBattle;
+  if (key.equals("icon_elite")) return imgIconElite;
+  if (key.equals("icon_boss")) return imgIconBoss;
+  if (key.equals("icon_event")) return imgIconEvent;
+  if (key.equals("icon_story")) return imgIconStory;
+  if (key.equals("icon_shop")) return imgIconShop;
+  if (key.equals("char_player")) return imgCharPlayer;
+  if (key.equals("enemy_tissue")) return imgEnemyTissue;
+  if (key.equals("enemy_cigarette")) return imgEnemyCigarette;
+  if (key.equals("enemy_bottle")) return imgEnemyBottle;
+  if (key.equals("enemy_can")) return imgEnemyCan;
+  if (key.equals("enemy_elite")) return imgEnemyElite;
+  if (key.equals("enemy_boss")) return imgEnemyBoss;
+  if (key.equals("npc_merchant")) return imgNpcMerchant;
+  if (key.equals("shop_item_default")) return imgShopItemDefault;
+  return null;
+}
+
+// 繪製幾何佔位符（當圖片缺失時呼叫）
+// type: "PLAYER", "ENEMY", "BOSS", "ICON_BATTLE", "ICON_ELITE", "ICON_BOSS", 
+//       "ICON_EVENT", "ICON_STORY", "ICON_SHOP"
+void drawPlaceholder(String type, float x, float y, float w, float h) {
+  pushMatrix();
+  translate(x, y);
+  
+  // 背景色塊
+  noStroke();
+  if (type.equals("PLAYER")) {
+    fill(100, 150, 250);
+  } else if (type.equals("ENEMY") || type.equals("BOSS")) {
+    fill(250, 100, 100);
+  } else if (type.equals("ICON_BATTLE")) {
+    fill(80, 80, 80);
+  } else if (type.equals("ICON_ELITE")) {
+    fill(220, 60, 40);
+  } else if (type.equals("ICON_BOSS")) {
+    fill(220, 40, 30);
+  } else if (type.equals("ICON_EVENT")) {
+    fill(30, 30, 30);
+  } else if (type.equals("ICON_STORY")) {
+    fill(100, 100, 200);
+  } else if (type.equals("ICON_SHOP")) {
+    fill(255, 200, 50);
+  } else {
+    fill(150);
+  }
+  rect(0, 0, w, h, 6);
+  
+  // 標示文字
+  fill(255);
+  textAlign(CENTER, CENTER);
+  textSize(10);
+  text(type, w/2, h/2);
+  
+  popMatrix();
+}
+
+// 繪製玩家標記（地圖上方小人）
+// 若有圖片則顯示圖片，否則畫浮動火柴人
+void drawPlayerMarker(float x, float y) {
+  float bob = sin(frameCount * 0.1) * 7;
+
+  PImage img = get("player_marker");
+  if (img != null) {
+    float markerSize = 68;
+    imageMode(CENTER);
+    image(img, x, y - 72 + bob, markerSize, markerSize);
+    imageMode(CORNER);
+    return;
+  }
+
+  // 美術佔位符：放大版浮動火柴人（懸浮在節點圓圈上方，不重疊外框）
+  pushMatrix();
+  translate(x, y - 76 + bob);
+  scale(1.85);
+
+  // 頭
+  fill(255);
+  stroke(35, 130, 75);
+  strokeWeight(2.2);
+  ellipse(0, -14, 15, 15);
+
+  // 身體
+  line(0, -6, 0, 8);
+
+  // 手臂
+  line(0, -2, -7, 3);
+  line(0, -2, 7, 3);
+
+  // 腿
+  line(0, 8, -6, 17);
+  line(0, 8, 6, 17);
+
+  // 底部指示小三角 + PLAYER 標籤
+  noStroke();
+  fill(35, 150, 85);
+  triangle(-4, 21, 4, 21, 0, 26);
+
+  textAlign(CENTER, BOTTOM);
+  textSize(10);
+  text("PLAYER", 0, -24);
+
+  popMatrix();
+}
+
+// 根據敵人類型取得對應立繪圖片
+PImage getEnemyImage(String enemyName) {
+  if (enemyName.contains("油膩") || enemyName.contains("衛生紙")) return get("enemy_tissue");
+  if (enemyName.contains("菸蒂")) return get("enemy_cigarette");
+  if (enemyName.contains("寶特瓶")) return get("enemy_bottle");
+  if (enemyName.contains("鋁罐")) return get("enemy_can");
+  if (enemyName.contains("精英")) return get("enemy_elite");
+  if (enemyName.contains("宿舍神人") || enemyName.contains("BOSS")) return get("enemy_boss");
+  return null;
+}
+
+// 根據節點類型取得對應圖示圖片
+PImage getIconByType(String type) {
+  if (type.equals("BATTLE")) return get("icon_battle");
+  if (type.equals("ELITE")) return get("icon_elite");
+  if (type.equals("BOSS")) return get("icon_boss");
+  if (type.equals("EVENT")) return get("icon_event");
+  if (type.equals("STORY")) return get("icon_story");
+  if (type.equals("SHOP")) return get("icon_shop");
+  return null;
+}

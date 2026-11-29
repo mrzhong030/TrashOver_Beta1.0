@@ -1,0 +1,278 @@
+// ============================================
+// ShopSystem.pde - 明日方舟肉鴿風格商店系統（1920x1080 適配版）
+// ============================================
+
+class ShopItem {
+  String name;
+  String desc;
+  String category;
+  String itemId;
+  int value;
+  int price;
+  boolean isSoldOut = false;
+
+  ShopItem(String name, String desc, String category, String itemId, int value, int price) {
+    this.name = name;
+    this.desc = desc;
+    this.category = category;
+    this.itemId = itemId;
+    this.value = value;
+    this.price = price;
+  }
+}
+
+ArrayList<ShopItem> shopItems = new ArrayList<ShopItem>();
+int shopRefreshCount = 0;
+String merchantDialogue = "「同學，宿管阿姨沒收的好東西都在這了，隨便挑！」";
+
+void initShop() {
+  shopRefreshCount = 0;
+  merchantDialogue = "「同學，宿管阿姨沒收的好東西都在這了，隨便挑！」";
+  generateShopItems();
+}
+
+void generateShopItems() {
+  shopItems.clear();
+
+  ArrayList<ShopItem> pool = new ArrayList<ShopItem>();
+  pool.add(new ShopItem("濃縮酒精噴霧", "立即恢復 50 HP", "HEAL", "", 50, 10));
+  pool.add(new ShopItem("冰鎮手搖飲", "立即恢復 80 HP", "HEAL", "", 80, 16));
+  pool.add(new ShopItem("超商冰美式", "立即恢復 60 能量", "ENERGY", "", 60, 10));
+  pool.add(new ShopItem("特濃提神機能飲", "立即回滿 120 能量", "ENERGY", "", 120, 15));
+  pool.add(new ShopItem("加厚橡膠手套", "最大 HP 永久 +25", "MAX_HP", "", 25, 20));
+  pool.add(new ShopItem("大容量行動電源", "最大能量永久 +30", "MAX_ENERGY", "", 30, 18));
+  pool.add(new ShopItem("酒精濕紙巾", "戰鬥道具：恢復 40 HP", "ITEM", "酒精濕紙巾", 40, 10));
+  pool.add(new ShopItem("罐裝黑咖啡", "戰鬥道具：恢復 60 能量", "ITEM", "罐裝黑咖啡", 60, 10));
+  pool.add(new ShopItem("強力殺蟲劑", "戰鬥道具：造成 50 傷害", "ITEM", "強力殺蟲劑", 50, 12));
+  pool.add(new ShopItem("超商能量飲料", "戰鬥道具：攻擊 +15", "ITEM", "能量飲料", 15, 14));
+
+  int count = randInt(6, 8);
+  for (int i = 0; i < count; i++) {
+    ShopItem t = pool.get(int(random(pool.size())));
+    shopItems.add(new ShopItem(t.name, t.desc, t.category, t.itemId, t.value, t.price));
+  }
+}
+
+void drawShopUI() {
+  // 1. 全畫面深色背景（保留頂部 80px 狀態列）
+  fill(24, 26, 32);
+  noStroke();
+  rect(0, 80, GAME_W, GAME_H - 80);
+
+  // 2. 左側：商人立繪 + 台詞框 + 離開按鈕
+  float leftX = 80;
+  float leftW = 450;
+  float portraitY = 125;
+  float portraitH = 510;
+
+  PImage merchantImg = get("npc_merchant");
+  if (merchantImg != null) {
+    image(merchantImg, leftX, portraitY, leftW, portraitH);
+  } else {
+    drawPlaceholder("MERCHANT", leftX, portraitY, leftW, portraitH);
+  }
+
+  // 商人銘牌
+  fill(255, 195, 60);
+  noStroke();
+  rect(leftX, portraitY + portraitH - 52, leftW, 52, 0, 0, 10, 10);
+  fill(25);
+  textAlign(CENTER, CENTER);
+  textSize(24);
+  text("福利社神秘阿姨", leftX + leftW / 2, portraitY + portraitH - 26);
+
+  // 台詞框
+  float talkY = portraitY + portraitH + 22;
+  float talkH = 220;
+  fill(35, 38, 46);
+  stroke(90);
+  strokeWeight(3);
+  rect(leftX, talkY, leftW, talkH, 12);
+
+  fill(240);
+  noStroke();
+  textAlign(LEFT, TOP);
+  textSize(22);
+  text(merchantDialogue, leftX + 24, talkY + 24, leftW - 48, talkH - 48);
+
+  // 離開按鈕
+  float leaveY = talkY + talkH + 25;
+  drawButton("離開商店", leftX, leaveY, leftW, 76);
+
+  // 3. 右側：標題 + 刷新按鈕 + 4x2 商品貨架
+  float rightX = 600;
+  float rightW = GAME_W - rightX - 80; // 寬 1240
+
+  fill(255, 210, 70);
+  textAlign(LEFT, CENTER);
+  textSize(34);
+  text("福利社藏寶閣", rightX, 155);
+
+  int refreshCost = 10 + shopRefreshCount * 5;
+  float refreshW = 310;
+  float refreshX = rightX + rightW - refreshW;
+  drawButton("刷新貨架 ($" + refreshCost + ")", refreshX, 122, refreshW, 66);
+
+  // 商品網格：4 欄 x 2 列
+  int cols = 4;
+  float gapX = 28;
+  float gapY = 32;
+  float cardW = (rightW - gapX * (cols - 1)) / cols;
+  float cardH = 385;
+  float gridY = 220;
+
+  for (int i = 0; i < 8; i++) {
+    int col = i % cols;
+    int row = i / cols;
+    float cx = rightX + col * (cardW + gapX);
+    float cy = gridY + row * (cardH + gapY);
+
+    if (i < shopItems.size()) {
+      ShopItem item = shopItems.get(i);
+      boolean hover = !item.isSoldOut && overBtn(cx, cy, cardW, cardH);
+
+      fill(item.isSoldOut ? color(30, 32, 38) : (hover ? color(52, 58, 72) : color(38, 42, 52)));
+      stroke(item.isSoldOut ? color(60) : (hover ? color(255, 200, 70) : color(100)));
+      strokeWeight(hover ? 3.5 : 2);
+      rect(cx, cy, cardW, cardH, 12);
+
+      // 商品圖示
+      float iconSize = 115;
+      float iconX = cx + (cardW - iconSize) / 2;
+      float iconY = cy + 26;
+      PImage itemImg = get("shop_item_default");
+      if (itemImg != null) {
+        image(itemImg, iconX, iconY, iconSize, iconSize);
+      } else {
+        drawPlaceholder("ITEM", iconX, iconY, iconSize, iconSize);
+      }
+
+      // 商品名稱與效果
+      fill(item.isSoldOut ? color(120) : color(255));
+      noStroke();
+      textAlign(CENTER, TOP);
+      textSize(24);
+      text(item.name, cx + 14, cy + 158, cardW - 28, 42);
+
+      fill(item.isSoldOut ? color(100) : color(185, 195, 210));
+      textSize(19);
+      text(item.desc, cx + 14, cy + 206, cardW - 28, 85);
+
+      // 價格條
+      float tagH = 52;
+      float tagY = cy + cardH - tagH - 16;
+      if (item.isSoldOut) {
+        fill(60);
+        rect(cx + 18, tagY, cardW - 36, tagH, 8);
+        fill(160);
+        textAlign(CENTER, CENTER);
+        textSize(22);
+        text("已售罄", cx + cardW / 2, tagY + tagH / 2);
+      } else {
+        boolean canAfford = money >= item.price;
+        fill(canAfford ? color(235, 175, 45) : color(110, 65, 65));
+        rect(cx + 18, tagY, cardW - 36, tagH, 8);
+        fill(canAfford ? color(25) : color(220, 180, 180));
+        textAlign(CENTER, CENTER);
+        textSize(24);
+        text("$" + item.price, cx + cardW / 2, tagY + tagH / 2);
+      }
+    } else {
+      fill(30, 33, 40);
+      stroke(55);
+      strokeWeight(2);
+      rect(cx, cy, cardW, cardH, 12);
+      fill(90);
+      noStroke();
+      textAlign(CENTER, CENTER);
+      textSize(22);
+      text("空貨架", cx + cardW / 2, cy + cardH / 2);
+    }
+  }
+}
+
+void handleShopMousePressed() {
+  float leftX = 80;
+  float leftW = 450;
+  float leaveY = 125 + 510 + 22 + 220 + 25;
+
+  // 1. 離開商店
+  if (overBtn(leftX, leaveY, leftW, 76)) {
+    statusLog = "離開了福利社阿姨的秘密攤位。";
+    gameState = 0;
+    return;
+  }
+
+  // 2. 刷新貨架
+  float rightX = 600;
+  float rightW = GAME_W - rightX - 80;
+  float refreshW = 310;
+  float refreshX = rightX + rightW - refreshW;
+  int refreshCost = 10 + shopRefreshCount * 5;
+
+  if (overBtn(refreshX, 122, refreshW, 66)) {
+    if (money >= refreshCost) {
+      money -= refreshCost;
+      shopRefreshCount++;
+      generateShopItems();
+      merchantDialogue = "「剛從倉庫翻出來的新貨，看看有沒有合適的！」";
+      statusLog = "花費 $" + refreshCost + " 刷新了商店貨架！";
+    } else {
+      merchantDialogue = "「同學，你的回收金不夠刷新貨架喔！」";
+      statusLog = "回收金不足，無法刷新！";
+    }
+    return;
+  }
+
+  // 3. 購買商品
+  int cols = 4;
+  float gapX = 28;
+  float gapY = 32;
+  float cardW = (rightW - gapX * (cols - 1)) / cols;
+  float cardH = 385;
+  float gridY = 220;
+
+  for (int i = 0; i < shopItems.size(); i++) {
+    ShopItem item = shopItems.get(i);
+    if (item.isSoldOut) continue;
+
+    int col = i % cols;
+    int row = i / cols;
+    float cx = rightX + col * (cardW + gapX);
+    float cy = gridY + row * (cardH + gapY);
+
+    if (overBtn(cx, cy, cardW, cardH)) {
+      if (money >= item.price) {
+        money -= item.price;
+        item.isSoldOut = true;
+if (item.category.equals("HEAL")) {
+          playerHP = min(maxHP, playerHP + item.value);
+          merchantDialogue = "「謝啦！這罐拿去用，精神好多了吧？」";
+          statusLog = "購買「" + item.name + "」，恢復了 " + item.value + " 點 HP！";
+        } else if (item.category.equals("ENERGY")) {
+          playerEnergy = min(maxEnergy, playerEnergy + item.value);
+          merchantDialogue = "「喝下去立刻充電，吸塵器儘管開下去！」";
+          statusLog = "購買「" + item.name + "」，恢復了 " + item.value + " 點能量！";
+        } else if (item.category.equals("MAX_HP")) {
+          maxHP += item.value;
+          playerHP += item.value;
+          merchantDialogue = "「裝備穿好，以後遇到再髒的寢室也不怕了！」";
+          statusLog = "購買「" + item.name + "」，最大 HP 永久提升 " + item.value + "！";
+        } else if (item.category.equals("MAX_ENERGY")) {
+          maxEnergy += item.value;
+          playerEnergy += item.value;
+          merchantDialogue = "「這顆電量超足，整層樓隨便你吸！」";
+          statusLog = "購買「" + item.name + "」，最大能量永久提升 " + item.value + "！";
+        } else if (item.category.equals("ITEM")) {
+          addItemToInventory(item.itemId);
+          merchantDialogue = "「好眼光！這東西在戰鬥裡派得上用場。」";
+          statusLog = "購買「" + item.name + "」，已放入戰鬥背包！";
+        }
+      } else {
+        merchantDialogue = "「錢不夠還想拿？先去多清理幾間寢室吧！」";
+        statusLog = "回收金不足！需要 $" + item.price;
+      }
+      return;
+    }
+  }
+}
