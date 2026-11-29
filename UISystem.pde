@@ -144,10 +144,10 @@ void handleEndingMousePressed() {
     maxEnergy = 120;
     playerEnergy = maxEnergy;
     money = 40;
-    gameState = 0;
     resetBattle();
     generateFloorMap(1);
-  }
+    startVisualNovel(getMainStory("story_0"), true); // 重玩時重新播放序章（會把 gameState 設為 5）
     godMode = false;
     cheatInputBuffer = "";
+  }
 }

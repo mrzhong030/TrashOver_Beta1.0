@@ -198,3 +198,35 @@ PImage getIconByType(String type) {
   if (type.equals("SHOP")) return get("icon_shop");
   return null;
 }
+// 視覺小說專用圖片載入（若專屬 VN 圖檔尚未放入，自動退回既有角色立繪或佔位符）
+HashMap<String, PImage> vnImageCache = new HashMap<String, PImage>();
+
+PImage getVNImageSafe(String rawKey) {
+  if (rawKey == null || rawKey.trim().isEmpty()) return null;
+  String filename = rawKey.trim();
+  if (!filename.endsWith(".png")) filename += ".png";
+
+  if (vnImageCache.containsKey(filename)) {
+    return vnImageCache.get(filename);
+  }
+
+  PImage img = loadImageSafe(filename);
+  // 若專屬 VN 檔不存在，嘗試退回既有通用立繪
+  if (img == null) {
+    if (filename.contains("player")) img = get("char_player");
+    else if (filename.contains("auntie") || filename.contains("merchant")) img = get("npc_merchant");
+    else if (filename.contains("boss")) img = get("enemy_boss");
+  }
+  vnImageCache.put(filename, img);
+  return img;
+}
+// 等比例繪製立繪（水平置中於 centerX、底部對齊 bottomY，絕不變形）
+void drawImageFitBottom(PImage img, float centerX, float bottomY, float maxW, float maxH) {
+  if (img == null || img.width <= 0 || img.height <= 0) return;
+  float scale = min(maxW / (float)img.width, maxH / (float)img.height);
+  float drawW = img.width * scale;
+  float drawH = img.height * scale;
+
+  imageMode(CORNER);
+  image(img, centerX - drawW / 2.0, bottomY - drawH, drawW, drawH);
+}

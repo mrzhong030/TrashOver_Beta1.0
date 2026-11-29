@@ -51,6 +51,7 @@ void setup() {
   loadStoryData();
   generateFloorMap(1);
   initPlayerInventory();
+  startVisualNovel(getMainStory("story_0"), true); // 開局先播放序章視覺小說
 }
 
 // 穩定的 16:9 等比例縮放與置中反推
@@ -78,14 +79,16 @@ void draw() {
   rect(0, 0, GAME_W, GAME_H);
 
   // 2. 繪製地圖與房間彈窗
-  if (gameState == 0) {
-    drawMap();
-  } else {
-    drawMap();
-    fill(0, 0, 0, 150);
-    rect(0, 80, GAME_W, GAME_H - 80);
-    drawRoomPopup();
-  }
+if (gameState == 0) {
+  drawMap();
+} else if (gameState == 5) {
+  drawVisualNovelUI(); // 獨立視覺小說全畫面 UI
+} else {
+  drawMap();
+  fill(0, 0, 0, 150);
+  rect(0, 80, GAME_W, GAME_H - 80);
+  drawRoomPopup();
+}
 
   // 3. 在縮放矩陣內最後繪製頂部狀態列（高度 80px，比例一致且蓋住上方溢出）
   drawTopUI();
@@ -137,6 +140,8 @@ void mousePressed() {
     handleShopMousePressed();
   } else if (gameState == 4) {
     handleEndingMousePressed();
+  } else if (gameState == 5) {
+  handleVNMousePressed();
   }
 }
 

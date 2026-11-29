@@ -111,11 +111,23 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
       }
     } else if (key.equals("標題") || key.equalsIgnoreCase("TITLE")) {
       currObj.setString("title", val);
-    } else if (key.equals("內文") || key.equals("描述") || key.equalsIgnoreCase("DESC")) {
+} else if (key.equals("內文") || key.equals("描述") || key.equalsIgnoreCase("DESC")) {
       // 支援 \n 換行符號，若有多行內文則自動換行串接
       val = val.replace("\\n", "\n");
       String prevDesc = currObj.getString("description");
       currObj.setString("description", prevDesc.isEmpty() ? val : (prevDesc + "\n" + val));
+    } else if (key.equals("對話") || key.equalsIgnoreCase("DIALOGUE")) {
+      // 格式：對話：說話者 | 台詞內容 | 背景檔名(選填) | 左立繪(選填) | 右立繪(選填)
+      String[] parts = split(val, '|');
+      JSONArray dArr = currObj.isNull("dialogues") ? new JSONArray() : currObj.getJSONArray("dialogues");
+      JSONObject dObj = new JSONObject();
+      dObj.setString("speaker", parts.length > 0 ? parts[0].trim() : "旁白");
+      dObj.setString("text", parts.length > 1 ? parts[1].trim().replace("\\n", "\n") : "");
+      dObj.setString("bg", parts.length > 2 ? parts[2].trim() : "bg_vn_dorm_hall.png");
+      dObj.setString("left", parts.length > 3 ? parts[3].trim() : "");
+      dObj.setString("right", parts.length > 4 ? parts[4].trim() : "");
+      dArr.append(dObj);
+      currObj.setJSONArray("dialogues", dArr);
     } else if (key.equals("選項") || key.equalsIgnoreCase("CHOICE")) {
       // 格式：選項文字 | 結果回饋 | HP變化 | 能量變化 | 回收金變化 | 獲得道具ID(可省略)
       String[] parts = split(val, '|');
@@ -175,15 +187,71 @@ void initDefaultRandomEvent() {
 }
 
 void initDefaultMainStory() {
-  for (int f = 1; f <= 5; f++) {
+  for (int f = 0; f <= 5; f++) {
     JSONObject st = new JSONObject();
     st.setString("id", "story_" + f);
-    st.setString("title", "[預設主線] 第 " + f + " 層走廊深處");
-    st.setString("description", "第 " + f + " 層的空氣瀰漫著陳年灰塵味...（請在 data/main_stories.txt 撰寫劇情）");
+
+    if (f == 0) {
+      st.setString("title", "[預設序章] 宿舍淨化作戰開端");
+      st.setString("description", "宿舍的垃圾危機一觸即發，你抄起掃把準備迎戰。");
+      JSONArray dArr = new JSONArray();
+
+      JSONObject d1 = new JSONObject();
+      d1.setString("speaker", "旁白");
+      d1.setString("text", "深夜的宿舍走廊瀰漫著神秘氣息，垃圾堆正蠢蠢欲動……");
+      d1.setString("bg", "bg_vn_dorm_hall.png");
+      d1.setString("left", "");
+      d1.setString("right", "");
+      dArr.append(d1);
+
+      JSONObject d2 = new JSONObject();
+      d2.setString("speaker", "主角（你）");
+      d2.setString("text", "看來不把這幾層樓打掃乾淨，今天是沒辦法安穩睡覺了。");
+      d2.setString("bg", "bg_vn_dorm_hall.png");
+      d2.setString("left", "vn_player_normal.png");
+      d2.setString("right", "");
+      dArr.append(d2);
+
+      st.setJSONArray("dialogues", dArr);
+    } else {
+      st.setString("title", "[預設主線] 第 " + f + " 層走廊深處");
+      st.setString("description", "第 " + f + " 層的空氣瀰漫著陳年灰塵味...（請在 data/main_stories.txt 撰寫劇情）");
+    }
+
     JSONArray sc = new JSONArray();
     sc.append(createFallbackChoice());
     st.setJSONArray("choices", sc);
     mainStories.add(st);
+    // 補充預設最終劇情（避免缺檔或尚未撰寫 story_ending 時誤抓成 story_0）
+  JSONObject endingStory = new JSONObject();
+  endingStory.setString("id", "story_ending");
+  endingStory.setString("title", "[預設最終章] 宿舍和平降臨");
+  endingStory.setString("description", "你擊敗了最終 Boss，整棟宿舍終於恢復了潔淨與安靜。");
+
+  JSONArray endDialogues = new JSONArray();
+  JSONObject ed1 = new JSONObject();
+  ed1.setString("speaker", "旁白");
+  ed1.setString("text", "隨著最後一團混亂垃圾被徹底清理，走廊終於恢復了久違的安靜。");
+  ed1.setString("bg", "bg_vn_dorm_hall.png");
+  ed1.setString("left", "");
+  ed1.setString("right", "");
+  endDialogues.append(ed1);
+
+  JSONObject ed2 = new JSONObject();
+  ed2.setString("speaker", "主角（你）");
+  ed2.setString("text", "呼……總算把整棟宿舍打掃乾淨了，現在可以好好休息一下了！");
+  ed2.setString("bg", "bg_vn_dorm_hall.png");
+  ed2.setString("left", "vn_player_normal.png");
+  ed2.setString("right", "");
+  endDialogues.append(ed2);
+
+  endingStory.setJSONArray("dialogues", endDialogues);
+
+  JSONArray endChoices = new JSONArray();
+  endChoices.append(createFallbackChoice());
+  endingStory.setJSONArray("choices", endChoices);
+
+  mainStories.add(endingStory);
   }
 }
 

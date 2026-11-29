@@ -271,18 +271,9 @@ void enterNode(Node n) {
       currentEventDesc = "文本組尚未填寫此事件內容。";
       currentEventChoices = null;
     }
-  } else if (n.type.equals("STORY")) {
-    gameState = 2;
+} else if (n.type.equals("STORY")) {
     JSONObject story = getMainStory("story_" + currentFloor);
-    if (story != null) {
-      currentEventTitle = story.getString("title");
-      currentEventDesc = story.getString("description");
-      currentEventChoices = story.getJSONArray("choices");
-    } else {
-      currentEventTitle = "主線劇情";
-      currentEventDesc = "文本組尚未填寫此主線劇情內容。";
-      currentEventChoices = null;
-    }
+    startVisualNovel(story, false);
     // 劇情節點作為關前大補給：永久提升最大 HP +25，並回滿 HP 與能量
     maxHP += 25;
     playerHP = maxHP;

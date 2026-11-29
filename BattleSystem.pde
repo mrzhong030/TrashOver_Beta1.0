@@ -734,16 +734,15 @@ void handleBossDefeat() {
 
   statusLog = "清理了 " + enemyName + "！獲得 $" + reward + "，並回復 " + healAfterWin + " HP / " + energyAfterWin + " 能量";
 
-  if (currentNode.type.equals("BOSS")) {
+if (currentNode.type.equals("BOSS")) {
     if (currentFloor < totalFloors) {
       currentFloor++;
       generateFloorMap(currentFloor);
       gameState = 0;
       statusLog = "擊敗了 " + enemyName + "！進入第 " + currentFloor + " 層（獲得 $" + reward + "）！";
     } else {
-      gameState = 4;
-      currentEventTitle = "宿舍淨化成功！";
-      currentEventDesc = "你擊敗了所有樓層的污染源，宿舍終於重見天日。";
+      // 打贏最終 BOSS：先播放最終劇情（播完後會自動切到 gameState = 4 結局畫面）
+      startVisualNovel(getMainStory("story_ending"), false, true);
     }
   } else {
     gameState = 0;
