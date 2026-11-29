@@ -1,5 +1,5 @@
 // ============================================
-// BattleSystem.pde - Undertale 風格回合制戰鬥系統（簡單平衡版）
+// BattleSystem.pde - Undertale 風格回合制戰鬥系統（含待機律動、衝撞攻擊與粒子特效）
 // ============================================
 
 enum BattleState { MENU, SKILL_SELECT, ITEM_SELECT, PLAYER_MSG, ENEMY_MSG }
@@ -12,7 +12,7 @@ boolean battleWon = false;
 int playerAttackBuff = 0;
 int buffTurnsRemaining = 0;
 
-final int VACUUM_ENERGY_COST = 25; // 狂暴吸塵器耗能從 35 降至 25
+final int VACUUM_ENERGY_COST = 25;
 
 String[] playerSkills = {
   "普攻：揮舞掃把（回復 20 能量）",
@@ -24,13 +24,154 @@ String[] skillDescs = {
   "消耗 25 點能量，造成 45~62 點強力清潔傷害。"
 };
 
-//物品頁面
+// 物品頁面
 int itemPage = 0;
 final int ITEMS_PER_PAGE = 6;
 
+// ============================================
+// 戰鬥動畫與視覺特效系統變數
+// ============================================
+int animActor = 0;          // 0=無衝撞, 1=玩家衝撞敵人, 2=敵人衝撞玩家
+int animTimer = 0;
+final int ANIM_DURATION = 26; // 衝撞總幀數（約 0.43 秒）
+int playerShakeTimer = 0;
+int enemyShakeTimer = 0;
+
+class BattleVFX {
+  float x, y;
+  float vx, vy;
+  String kind;      // "DAMAGE", "HEAL_PLUS", "BUFF_ARROW"
+  String text;
+  color col;
+  int life;
+  int maxLife;
+  float size;
+
+  BattleVFX(float x, float y, float vx, float vy, String kind, String text, color col, int maxLife, float size) {
+    this.x = x;
+    this.y = y;
+    this.vx = vx;
+    this.vy = vy;
+    this.kind = kind;
+    this.text = text;
+    this.col = col;
+    this.life = maxLife;
+    this.maxLife = maxLife;
+    this.size = size;
+  }
+
+  void update() {
+    x += vx;
+    y += vy;
+    if (kind.equals("DAMAGE")) {
+      vy *= 0.94; // 傷害數字先快後慢上浮
+    }
+    life--;
+  }
+
+  void display() {
+    float alpha = map(life, 0, maxLife, 0, 255);
+    alpha = constrain(alpha, 0, 255);
+
+    pushStyle();
+    if (kind.equals("DAMAGE")) {
+      textAlign(CENTER, CENTER);
+      textSize(size);
+      // 黑色描邊讓數字在任何背景都清晰
+      fill(0, alpha);
+      text(text, x - 3, y);
+      text(text, x + 3, y);
+      text(text, x, y - 3);
+      text(text, x, y + 3);
+      fill(red(col), green(col), blue(col), alpha);
+      text(text, x, y);
+    } else if (kind.equals("HEAL_PLUS")) {
+      // 綠色加號（雙層描邊十字）
+      rectMode(CENTER);
+      noStroke();
+      fill(20, 60, 30, alpha * 0.75);
+      rect(x, y, size + 6, size * 0.34 + 6, 4);
+      rect(x, y, size * 0.34 + 6, size + 6, 4);
+
+      fill(red(col), green(col), blue(col), alpha);
+      rect(x, y, size, size * 0.34, 3);
+      rect(x, y, size * 0.34, size, 3);
+      rectMode(CORNER);
+    } else if (kind.equals("BUFF_ARROW")) {
+      // 橙色向上強化箭頭
+      pushMatrix();
+      translate(x, y);
+      stroke(60, 25, 0, alpha * 0.85);
+      strokeWeight(3);
+      fill(red(col), green(col), blue(col), alpha);
+      beginShape();
+      vertex(0, -size * 0.65);                 // 箭頭頂端
+      vertex(size * 0.55, 0);                  // 右翼尖
+      vertex(size * 0.22, 0);                  // 右內角
+      vertex(size * 0.22, size * 0.55);        // 右下底
+      vertex(-size * 0.22, size * 0.55);       // 左下底
+      vertex(-size * 0.22, 0);                 // 左內角
+      vertex(-size * 0.55, 0);                 // 左翼尖
+      endShape(CLOSE);
+      popMatrix();
+    }
+    popStyle();
+  }
+}
+
+ArrayList<BattleVFX> battleVFXList = new ArrayList<BattleVFX>();
+
+void triggerAttackAnim(int actor) {
+  animActor = actor;
+  animTimer = ANIM_DURATION;
+}
+
+void spawnDamagePopup(float cx, float cy, int dmg, color c) {
+  String label = (dmg <= 0) ? "0" : ("-" + dmg);
+  battleVFXList.add(new BattleVFX(
+    cx + random(-25, 25),
+    cy,
+    random(-0.6, 0.6),
+    -3.2,
+    "DAMAGE",
+    label,
+    c,
+    95, // 約 1.6 秒漸隱
+    46
+  ));
+}
+
+void spawnHealPlusEffects(float centerX, float centerY, float areaW, float areaH, color c) {
+  for (int i = 0; i < 8; i++) {
+    float px = centerX + random(-areaW * 0.42, areaW * 0.42);
+    float py = centerY + random(-areaH * 0.25, areaH * 0.35);
+    float vx = random(-0.4, 0.4);
+    float vy = random(-1.8, -1.0);
+    int life = int(random(95, 130)); // 約 1.6 ~ 2.1 秒漸隱
+    float sz = random(22, 34);
+    battleVFXList.add(new BattleVFX(px, py, vx, vy, "HEAL_PLUS", "", c, life, sz));
+  }
+}
+
+void spawnBuffArrowEffects(float centerX, float centerY, float areaW, float areaH) {
+  for (int i = 0; i < 8; i++) {
+    float px = centerX + random(-areaW * 0.42, areaW * 0.42);
+    float py = centerY + random(-areaH * 0.2, areaH * 0.38);
+    float vx = random(-0.3, 0.3);
+    float vy = random(-2.2, -1.3);
+    int life = int(random(95, 130)); // 約 1.6 ~ 2.1 秒漸隱
+    float sz = random(26, 38);
+    battleVFXList.add(new BattleVFX(px, py, vx, vy, "BUFF_ARROW", "", color(255, 155, 30), life, sz));
+  }
+}
+
+// ============================================
+// 背包與戰鬥核心邏輯
+// ============================================
+
 void initPlayerInventory() {
   playerInventory.clear();
-  int itemCount = 3; // 開局固定給滿 3 件實用道具
+  int itemCount = 3;
 
   if (itemDefinitions != null && itemDefinitions.size() > 0) {
     for (int i = 0; i < itemCount; i++) {
@@ -43,7 +184,7 @@ void initPlayerInventory() {
           def.getString("description"),
           def.getString("type"),
           def.getInt("value"),
-          2 // 初始道具數量給 2 個
+          2
         ));
       }
     }
@@ -87,6 +228,11 @@ void resetBattle() {
   playerAttackBuff = 0;
   buffTurnsRemaining = 0;
   currentDialogue = "";
+  animActor = 0;
+  animTimer = 0;
+  playerShakeTimer = 0;
+  enemyShakeTimer = 0;
+  battleVFXList.clear();
 }
 
 void drawBattleUI() {
@@ -101,26 +247,81 @@ void drawBattleUI() {
   float stageY = 120;
   float cardW = 280;
   float cardH = 310;
-  float playerX = 260;
-  float enemyX = GAME_W - 260 - cardW;
+  float basePlayerX = 260;
+  float baseEnemyX = GAME_W - 260 - cardW;
 
-  PImage playerImg = get("char_player");
-  if (playerImg != null) {
-    image(playerImg, playerX, stageY, cardW, cardH);
-  } else {
-    drawPlaceholder("PLAYER", playerX, stageY, cardW, cardH);
+  // 1. 待機緩慢上下浮動（Breath / Idle Bobbing）
+  float playerIdleY = sin(frameCount * 0.055) * 9.0;
+  float enemyIdleY  = sin(frameCount * 0.055 + PI * 0.8) * 9.0;
+
+  // 2. 計算衝撞位移與受擊震動
+  float pOffsetX = 0, pOffsetY = playerIdleY;
+  float eOffsetX = 0, eOffsetY = enemyIdleY;
+  float lungeDist = (baseEnemyX - basePlayerX) - cardW * 0.55; // 衝撞到對方身前交疊
+
+  if (animTimer > 0) {
+    float progress = 1.0 - (float)animTimer / ANIM_DURATION; // 0 -> 1
+    float lungeCurve;
+    if (progress < 0.42) {
+      // 快速前衝（Ease-in）
+      float t = progress / 0.42;
+      lungeCurve = t * t;
+    } else {
+      // 平滑退回原位（Ease-out）
+      float t = 1.0 - (progress - 0.42) / 0.58;
+      lungeCurve = t * t;
+    }
+
+    if (animActor == 1) {
+      pOffsetX = lungeCurve * lungeDist;
+      pOffsetY = -sin(progress * PI) * 18; // 衝撞時微幅躍起
+    } else if (animActor == 2) {
+      eOffsetX = -lungeCurve * lungeDist;
+      eOffsetY = -sin(progress * PI) * 18;
+    }
+
+    animTimer--;
+    if (animTimer <= 0) {
+      animActor = 0;
+    }
   }
-  drawHPBar(playerX, stageY + cardH + 34, cardW, playerHP, maxHP, color(80, 210, 110), "玩家 HP");
-  drawHPBar(playerX, stageY + cardH + 92, cardW, playerEnergy, maxEnergy, color(70, 195, 255), "能量 EN");
 
-  PImage enemyImg = getEnemyImage(enemyName);
-  if (enemyImg != null) {
-    image(enemyImg, enemyX, stageY, cardW, cardH);
-  } else {
-    drawPlaceholder("ENEMY", enemyX, stageY, cardW, cardH);
+  if (playerShakeTimer > 0) {
+    pOffsetX += random(-12, 12);
+    pOffsetY += random(-6, 6);
+    playerShakeTimer--;
   }
-  drawHPBar(enemyX, stageY + cardH + 34, cardW, enemyHP, enemyMaxHP, color(230, 80, 80), enemyName);
+  if (enemyShakeTimer > 0) {
+    eOffsetX += random(-12, 12);
+    eOffsetY += random(-6, 6);
+    enemyShakeTimer--;
+  }
 
+  // 3. 繪製血條與能量條（固定在基準位置，不隨立繪亂晃）
+  drawHPBar(basePlayerX, stageY + cardH + 34, cardW, playerHP, maxHP, color(80, 210, 110), "玩家 HP");
+  drawHPBar(basePlayerX, stageY + cardH + 92, cardW, playerEnergy, maxEnergy, color(70, 195, 255), "能量 EN");
+  drawHPBar(baseEnemyX, stageY + cardH + 34, cardW, enemyHP, enemyMaxHP, color(230, 80, 80), enemyName);
+
+  // 4. 繪製角色立繪（根據誰在衝撞決定繪製前後順序，讓攻擊方疊在上方）
+  if (animActor == 2) {
+    drawPlayerSprite(basePlayerX + pOffsetX, stageY + pOffsetY, cardW, cardH);
+    drawEnemySprite(baseEnemyX + eOffsetX, stageY + eOffsetY, cardW, cardH);
+  } else {
+    drawEnemySprite(baseEnemyX + eOffsetX, stageY + eOffsetY, cardW, cardH);
+    drawPlayerSprite(basePlayerX + pOffsetX, stageY + pOffsetY, cardW, cardH);
+  }
+
+  // 5. 更新並繪製所有浮動特效（傷害數字、綠色加號、橙色強化箭頭）
+  for (int i = battleVFXList.size() - 1; i >= 0; i--) {
+    BattleVFX vfx = battleVFXList.get(i);
+    vfx.update();
+    vfx.display();
+    if (vfx.life <= 0) {
+      battleVFXList.remove(i);
+    }
+  }
+
+  // 6. 下方對話與指令框
   float boxX = 120;
   float boxY = 585;
   float boxW = GAME_W - 240;
@@ -178,9 +379,9 @@ void drawBattleUI() {
       fill(180);
       textSize(28);
       text("* 你的背包裡空無一物...", boxX + 60, boxY + 130);
-      } else {
+    } else {
       int maxPage = max(0, (playerInventory.size() - 1) / ITEMS_PER_PAGE);
-      itemPage = constrain(itemPage, 0, maxPage);   // 道具用完導致頁數減少時自動修正
+      itemPage = constrain(itemPage, 0, maxPage);
       int start = itemPage * ITEMS_PER_PAGE;
       int end = min(playerInventory.size(), start + ITEMS_PER_PAGE);
 
@@ -195,7 +396,6 @@ void drawBattleUI() {
         drawUTButton(it.name + " x" + it.quantity + "\n" + it.description, bx, by, btnW, btnH, itemColor);
       }
 
-      // 分頁按鈕（只有超過一頁才顯示）
       if (maxPage > 0) {
         float py = boxY + boxH - 105;
         if (itemPage > 0) drawUTButton("上一頁", boxX + 60, py, 210, 72, color(160));
@@ -207,20 +407,6 @@ void drawBattleUI() {
       }
     }
     drawUTButton("← 返回", boxX + boxW - 260, boxY + boxH - 105, 210, 72, color(160));
-    /*
-    } else {
-      float btnW = 460;
-      float btnH = 98;
-      for (int i = 0; i < min(playerInventory.size(), 6); i++) {
-        Item it = playerInventory.get(i);
-        float bx = boxX + 60 + (i % 3) * (btnW + 45);
-        float by = boxY + 95 + (i / 3) * (btnH + 22);
-         color itemColor = it.type.equals("dev_sword") ? color(255, 215, 0) : color(80, 180, 255);
-        drawUTButton(it.name + " x" + it.quantity + "\n" + it.description, bx, by, btnW, btnH, itemColor);
-      }
-    }
-    drawUTButton("← 返回", boxX + boxW - 260, boxY + boxH - 105, 210, 72, color(160));
-    */
 
   } else if (battleState == BattleState.PLAYER_MSG || battleState == BattleState.ENEMY_MSG) {
     fill(255);
@@ -234,6 +420,36 @@ void drawBattleUI() {
       textSize(24);
       text("▼ 點擊滑鼠左鍵繼續", boxX + boxW - 50, boxY + boxH - 38);
     }
+  }
+}
+
+void drawPlayerSprite(float x, float y, float w, float h) {
+  PImage playerImg = get("char_player");
+  if (playerImg != null) {
+    image(playerImg, x, y, w, h);
+  } else {
+    drawPlaceholder("PLAYER", x, y, w, h);
+  }
+  // 受擊閃爍提示
+  if (playerShakeTimer > 0 && (playerShakeTimer / 2) % 2 == 0) {
+    noStroke();
+    fill(255, 80, 80, 95);
+    rect(x, y, w, h, 8);
+  }
+}
+
+void drawEnemySprite(float x, float y, float w, float h) {
+  PImage enemyImg = getEnemyImage(enemyName);
+  if (enemyImg != null) {
+    image(enemyImg, x, y, w, h);
+  } else {
+    drawPlaceholder("ENEMY", x, y, w, h);
+  }
+  // 受擊閃爍提示
+  if (enemyShakeTimer > 0 && (enemyShakeTimer / 2) % 2 == 0) {
+    noStroke();
+    fill(255, 255, 255, 110);
+    rect(x, y, w, h, 8);
   }
 }
 
@@ -335,49 +551,32 @@ void handleBattleMousePressed() {
     }
     return;
   }
-  /*
+
   if (battleState == BattleState.ITEM_SELECT) {
     if (overBtn(boxX + boxW - 260, boxY + boxH - 105, 210, 72)) {
       battleState = BattleState.MENU;
       return;
     }
+    int maxPage = max(0, (playerInventory.size() - 1) / ITEMS_PER_PAGE);
+    itemPage = constrain(itemPage, 0, maxPage);
+
+    float py = boxY + boxH - 105;
+    if (itemPage > 0 && overBtn(boxX + 60, py, 210, 72)) { itemPage--; return; }
+    if (itemPage < maxPage && overBtn(boxX + 390, py, 210, 72)) { itemPage++; return; }
+
+    int start = itemPage * ITEMS_PER_PAGE;
+    int end = min(playerInventory.size(), start + ITEMS_PER_PAGE);
     float btnW = 460;
     float btnH = 98;
-    for (int i = 0; i < min(playerInventory.size(), 6); i++) {
-      float bx = boxX + 60 + (i % 3) * (btnW + 45);
-      float by = boxY + 95 + (i / 3) * (btnH + 22);
+    for (int i = start; i < end; i++) {
+      int slot = i - start;
+      float bx = boxX + 60 + (slot % 3) * (btnW + 45);
+      float by = boxY + 95 + (slot / 3) * (btnH + 22);
       if (overBtn(bx, by, btnW, btnH)) {
         useItem(i);
         return;
       }
     }
-  }
-  */
-    if (battleState == BattleState.ITEM_SELECT) {
-      if (overBtn(boxX + boxW - 260, boxY + boxH - 105, 210, 72)) {
-        battleState = BattleState.MENU;
-        return;
-      }
-      int maxPage = max(0, (playerInventory.size() - 1) / ITEMS_PER_PAGE);
-      itemPage = constrain(itemPage, 0, maxPage);
-
-      float py = boxY + boxH - 105;
-      if (itemPage > 0 && overBtn(boxX + 60, py, 210, 72)) { itemPage--; return; }
-      if (itemPage < maxPage && overBtn(boxX + 390, py, 210, 72)) { itemPage++; return; }
-
-      int start = itemPage * ITEMS_PER_PAGE;
-      int end = min(playerInventory.size(), start + ITEMS_PER_PAGE);
-      float btnW = 460;
-      float btnH = 98;
-      for (int i = start; i < end; i++) {
-        int slot = i - start;
-        float bx = boxX + 60 + (slot % 3) * (btnW + 45);
-        float by = boxY + 95 + (slot / 3) * (btnH + 22);
-        if (overBtn(bx, by, btnW, btnH)) {
-          useItem(i);   // i 是背包中的實際索引，不用再換算
-          return;
-        }
-      }
   }
 }
 
@@ -388,6 +587,11 @@ void executePlayerSkill(int skillIdx) {
     return;
   }
 
+  float cardW = 280;
+  float cardH = 310;
+  float stageY = 120;
+  float baseEnemyX = GAME_W - 260 - cardW;
+
   int dmg = 0;
   if (skillIdx == 0) {
     dmg = (int)random(22, 35) + playerAttackBuff;
@@ -395,12 +599,18 @@ void executePlayerSkill(int skillIdx) {
     playerEnergy += recovered;
     enemyHP = max(0, enemyHP - dmg);
     currentDialogue = "* 你施展了「普攻：揮舞掃把」！\n* 對「" + enemyName + "」造成 " + dmg + " 點傷害，並回復了 " + recovered + " 點能量！";
+    spawnDamagePopup(baseEnemyX + cardW / 2, stageY + 60, dmg, color(255, 225, 75));
   } else {
     playerEnergy = max(0, playerEnergy - VACUUM_ENERGY_COST);
     dmg = (int)random(45, 63) + playerAttackBuff;
     enemyHP = max(0, enemyHP - dmg);
     currentDialogue = "* 你消耗 " + VACUUM_ENERGY_COST + " 點能量啟動「狂暴吸塵器」！\n* 對「" + enemyName + "」造成了 " + dmg + " 點強力傷害！";
+    spawnDamagePopup(baseEnemyX + cardW / 2, stageY + 60, dmg, color(255, 110, 60));
   }
+
+  // 觸發玩家衝撞敵人 + 敵人受擊震動
+  triggerAttackAnim(1);
+  enemyShakeTimer = 18;
 
   if (playerAttackBuff > 0) {
     buffTurnsRemaining--;
@@ -420,12 +630,26 @@ void executePlayerSkill(int skillIdx) {
 void useItem(int itemIdx) {
   if (itemIdx < 0 || itemIdx >= playerInventory.size()) return;
   Item it = playerInventory.get(itemIdx);
+
+  float cardW = 280;
+  float cardH = 310;
+  float stageY = 120;
+  float basePlayerX = 260;
+  float baseEnemyX = GAME_W - 260 - cardW;
+  float playerCenterX = basePlayerX + cardW / 2;
+  float playerCenterY = stageY + cardH / 2;
+
   if (it.type.equals("dev_sword")) {
     godMode = true;
     playerHP = maxHP;
     playerEnergy = maxEnergy;
+    int overkill = enemyHP;
     enemyHP = 0;
     battleWon = true;
+    triggerAttackAnim(1);
+    enemyShakeTimer = 24;
+    spawnDamagePopup(baseEnemyX + cardW / 2, stageY + 60, max(999, overkill), color(255, 215, 0));
+    spawnBuffArrowEffects(playerCenterX, playerCenterY, cardW, cardH);
     currentDialogue = "* 你拔出了「★開發者之劍」！\n* 【GOD MODE 已啟動】獲得永久無敵之身，並一擊秒殺了「" + enemyName + "」！";
     battleState = BattleState.PLAYER_MSG;
     return;
@@ -436,12 +660,17 @@ void useItem(int itemIdx) {
   if (it.type.equals("heal")) {
     playerHP = min(maxHP, playerHP + it.value);
     currentDialogue = "* 你使用了「" + it.name + "」！\n* 恢復了 " + it.value + " 點 HP（並回復 15 點能量）！";
+    spawnHealPlusEffects(playerCenterX, playerCenterY, cardW, cardH, color(75, 235, 115));
   } else if (it.type.equals("energy")) {
     playerEnergy = min(maxEnergy, playerEnergy + it.value);
     currentDialogue = "* 你喝下了「" + it.name + "」！\n* 大幅恢復了 " + it.value + " 點能量！";
+    spawnHealPlusEffects(playerCenterX, playerCenterY, cardW, cardH, color(80, 215, 255));
   } else if (it.type.equals("damage")) {
     int dmg = it.value + playerAttackBuff;
     enemyHP = max(0, enemyHP - dmg);
+    triggerAttackAnim(1);
+    enemyShakeTimer = 18;
+    spawnDamagePopup(baseEnemyX + cardW / 2, stageY + 60, dmg, color(255, 120, 70));
     currentDialogue = "* 你噴灑了「" + it.name + "」！\n* 對敵人造成 " + dmg + " 點傷害（並回復 15 點能量）！";
     if (enemyHP <= 0) {
       battleWon = true;
@@ -449,7 +678,8 @@ void useItem(int itemIdx) {
     }
   } else if (it.type.equals("buff_attack")) {
     playerAttackBuff = it.value;
-    buffTurnsRemaining = 3; // 增傷持續延長為 3 回合
+    buffTurnsRemaining = 3;
+    spawnBuffArrowEffects(playerCenterX, playerCenterY, cardW, cardH);
     currentDialogue = "* 你喝下了「" + it.name + "」！\n* 接下來 3 回合攻擊力提升 " + it.value + " 點（並回復 15 點能量）！";
   }
 
@@ -461,20 +691,30 @@ void useItem(int itemIdx) {
 }
 
 void executeEnemyTurn() {
+  float cardW = 280;
+  float stageY = 120;
+  float basePlayerX = 260;
+
+  // 觸發敵人衝撞玩家 + 玩家受擊震動
+  triggerAttackAnim(2);
+  playerShakeTimer = 18;
+
   if (godMode) {
     playerHP = maxHP;
     playerEnergy = maxEnergy;
+    spawnDamagePopup(basePlayerX + cardW / 2, stageY + 60, 0, color(255, 215, 0));
     currentDialogue = "* 「" + enemyName + "」發動攻擊，但被【開發者無敵護盾】完全彈開（0 傷害）！";
     battleState = BattleState.ENEMY_MSG;
     return;
   }
-  // 調降敵人傷害，讓玩家不會被兩下帶走
+
   int baseDmg = currentNode.type.equals("BOSS") ? (7 + currentFloor * 2)
               : currentNode.type.equals("ELITE") ? (7 + currentFloor)
               : (3 + currentFloor);
   int enemyDmg = max(2, (int)random(baseDmg * 0.8, baseDmg * 1.15));
 
   playerHP = max(0, playerHP - enemyDmg);
+  spawnDamagePopup(basePlayerX + cardW / 2, stageY + 60, enemyDmg, color(255, 75, 75));
   currentDialogue = "* 「" + enemyName + "」發動反擊！\n* 造成了 " + enemyDmg + " 點衛生精神傷害！";
   if (playerHP <= 0) {
     currentDialogue += "\n* 你的體力耗盡了...";
@@ -483,7 +723,6 @@ void executeEnemyTurn() {
 }
 
 void handleBossDefeat() {
-  // 依敵人階級給予合理回收金，且每次戰勝自動喘息回復 HP 與能量
   int reward = currentNode.type.equals("BOSS") ? 60
              : currentNode.type.equals("ELITE") ? 38 : 18;
   money += reward;
