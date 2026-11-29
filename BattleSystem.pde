@@ -424,7 +424,8 @@ void drawBattleUI() {
 }
 
 void drawPlayerSprite(float x, float y, float w, float h) {
-  PImage playerImg = get("char_player");
+  PImage playerImg = getPlayerAttackFrame();            // 攻擊中：播放攻擊動畫格
+  if (playerImg == null) playerImg = get("char_player"); // 其他時候：一般立繪
   if (playerImg != null) {
     image(playerImg, x, y, w, h);
   } else {
