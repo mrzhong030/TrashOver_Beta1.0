@@ -1,6 +1,6 @@
 # TrashOver
 
-**TrashOver** 是一款結合「橫向路線探索（Roguelike Map）」、「回合制清潔戰鬥」與「視覺小說敘事（Visual Novel）」的 2D 校園題材冒險遊戲，使用 **Processing (Java)** 開發，原生支援 `1920x1080`（16:9）等比例視窗縮放。
+**TrashOver拉完了** 是一款結合「橫向路線探索（Roguelike Map）」、「回合制清潔戰鬥」與「視覺小說敘事（Visual Novel）」的 2D 校園題材冒險遊戲，使用 **Processing (Java)** 開發，原生支援 `1920x1080`（16:9）等比例視窗縮放。
 
 ---
 
