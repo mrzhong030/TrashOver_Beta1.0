@@ -1,6 +1,7 @@
 // ============================================
 // MapSystem.pde - 邊獄巴士鏡像迷宮風格：1080p 加長型橫向可滾動地圖
 // 支援：滑鼠左鍵拖曳、滾輪捲動、移動節點時鏡頭自動平滑跟隨
+// 新增：右鍵自由畫線標註（柔和螢光綠，換層自動清除，位於最底層）
 // ============================================
 
 float mapScrollX = 0;         // 目前地圖橫向捲動偏移量（負值代表地圖往左移）
@@ -12,10 +13,25 @@ float dragStartMouseX = 0;
 float dragStartScrollX = 0;
 float dragTotalDist = 0;
 
+// 地圖右鍵標註畫筆（殺戮尖塔風格，隨地圖捲動並於換層時清除）
+class MapStroke {
+  ArrayList<PVector> pts = new ArrayList<PVector>();
+}
+ArrayList<MapStroke> mapAnnotations = new ArrayList<MapStroke>();
+MapStroke currentAnnotation = null;
+boolean isDrawingAnnotation = false;
+
+void clearMapAnnotations() {
+  mapAnnotations.clear();
+  currentAnnotation = null;
+  isDrawingAnnotation = false;
+}
+
 void generateFloorMap(int floor) {
   nodes.clear();
+  clearMapAnnotations(); // 每到新的一層自動刷掉舊標註
 
-  // 拉長探索區：7~9 欄 + 起點(1) + STORY(1) + SHOP(1) + BOSS(1) = 共 11~13 欄
+  // 拉長探索區：5~6 欄 + 起點(1) + STORY(1) + SHOP(1) + BOSS(1)
   int exploreCols = randInt(5, 6);
 
   float startX = 220;
@@ -153,7 +169,10 @@ void drawMap() {
   pushMatrix();
   translate(mapScrollX, 0);
 
-  // 1. 先畫連線
+  // 0. 最底層：右鍵路線標註（柔和螢光綠，不刺眼）
+  drawMapAnnotations();
+
+  // 1. 畫連線
   for (Node n : nodes) {
     for (Node target : n.next) {
       if (n == currentNode) {
@@ -184,6 +203,30 @@ void drawMap() {
   drawMapScrollbar();
 }
 
+void drawMapAnnotations() {
+  if (mapAnnotations.isEmpty()) return;
+  pushStyle();
+  noFill();
+  stroke(75, 195, 115, 210); // 柔和螢光綠（不刺眼）
+  strokeWeight(6);
+  strokeCap(ROUND);
+  strokeJoin(ROUND);
+
+  for (MapStroke s : mapAnnotations) {
+    if (s.pts.size() == 1) {
+      PVector p = s.pts.get(0);
+      point(p.x, p.y);
+    } else if (s.pts.size() > 1) {
+      beginShape();
+      for (PVector p : s.pts) {
+        vertex(p.x, p.y);
+      }
+      endShape();
+    }
+  }
+  popStyle();
+}
+
 void drawMapScrollbar() {
   if (maxMapScrollX <= 0) return;
 
@@ -209,7 +252,7 @@ void drawMapScrollbar() {
   fill(110);
   textAlign(CENTER, BOTTOM);
   textSize(18);
-  text("← 按住滑鼠拖曳或使用滾輪捲動地圖 →", GAME_W / 2, barY - 8);
+  text("← 左鍵拖曳或滾輪捲動地圖 ｜ 右鍵自由畫線標註 →", GAME_W / 2, barY - 8);
 }
 
 void drawArrow(float x1, float y1, float x2, float y2, float offset) {
@@ -271,7 +314,7 @@ void enterNode(Node n) {
       currentEventDesc = "文本組尚未填寫此事件內容。";
       currentEventChoices = null;
     }
-} else if (n.type.equals("STORY")) {
+  } else if (n.type.equals("STORY")) {
     JSONObject story = getMainStory("story_" + currentFloor);
     startVisualNovel(story, false);
     // 劇情節點作為關前大補給：永久提升最大 HP +25，並回滿 HP 與能量
@@ -285,6 +328,7 @@ void enterNode(Node n) {
     initShop();
   }
 }
+
 String getBossNameForFloor(int floor) {
   String[] names = {
     "堆積如山的回收箱",
@@ -304,16 +348,37 @@ int getBossATK(int floor) {
   return 8 + floor * 3;
 }
 
-// 地圖滑鼠按下：記錄拖曳起點
+// 地圖滑鼠按下：左鍵拖曳地圖、右鍵開始標註畫線
 void handleMapMousePressed() {
-  isDraggingMap = true;
-  dragStartMouseX = vMouseX;
-  dragStartScrollX = mapScrollX;
-  dragTotalDist = 0;
+  if (mouseButton == RIGHT) {
+    if (vMouseY < 80) return; // 避開頂部狀態列
+    isDrawingAnnotation = true;
+    currentAnnotation = new MapStroke();
+    currentAnnotation.pts.add(new PVector(vMouseX - mapScrollX, vMouseY));
+    mapAnnotations.add(currentAnnotation);
+    return;
+  }
+
+  if (mouseButton == LEFT) {
+    isDraggingMap = true;
+    dragStartMouseX = vMouseX;
+    dragStartScrollX = mapScrollX;
+    dragTotalDist = 0;
+  }
 }
 
-// 地圖滑鼠拖曳：即時捲動鏡頭
+// 地圖滑鼠拖曳：左鍵捲動鏡頭、右鍵延伸畫線
 void handleMapMouseDragged() {
+  if (isDrawingAnnotation && mouseButton == RIGHT && currentAnnotation != null) {
+    float wx = vMouseX - mapScrollX;
+    float wy = constrain(vMouseY, 85, GAME_H - 10);
+    PVector last = currentAnnotation.pts.get(currentAnnotation.pts.size() - 1);
+    if (dist(wx, wy, last.x, last.y) >= 4) {
+      currentAnnotation.pts.add(new PVector(wx, wy));
+    }
+    return;
+  }
+
   if (!isDraggingMap) return;
   float dx = vMouseX - dragStartMouseX;
   dragTotalDist = abs(dx);
@@ -321,8 +386,14 @@ void handleMapMouseDragged() {
   targetMapScrollX = mapScrollX;
 }
 
-// 地圖滑鼠放開：若幾乎沒拖曳（< 10px），才視為點擊節點
+// 地圖滑鼠放開：結束畫線或判定左鍵點擊節點
 void handleMapMouseReleased() {
+  if (isDrawingAnnotation && mouseButton == RIGHT) {
+    isDrawingAnnotation = false;
+    currentAnnotation = null;
+    return;
+  }
+
   if (!isDraggingMap) return;
   isDraggingMap = false;
 
@@ -430,83 +501,84 @@ class Node {
     popMatrix();
   }
 }
+
 // 美術佔位符：張開來的書（主線劇情 STORY）
-  void drawOpenBookIcon() {
-    pushMatrix();
-    scale(1.15);
+void drawOpenBookIcon() {
+  pushMatrix();
+  scale(1.15);
 
-    // 藍色書皮外框
-    fill(65, 115, 200);
-    stroke(35);
-    strokeWeight(2.4);
-    rect(-25, -15, 50, 32, 4);
+  // 藍色書皮外框
+  fill(65, 115, 200);
+  stroke(35);
+  strokeWeight(2.4);
+  rect(-25, -15, 50, 32, 4);
 
-    // 左頁（微拱弧線書頁）
-    fill(255, 253, 245);
-    stroke(40);
-    strokeWeight(2);
-    beginShape();
-    vertex(0, -12);
-    bezierVertex(-8, -16, -16, -15, -22, -12);
-    vertex(-22, 13);
-    bezierVertex(-16, 10, -8, 10, 0, 14);
-    endShape(CLOSE);
+  // 左頁（微拱弧線書頁）
+  fill(255, 253, 245);
+  stroke(40);
+  strokeWeight(2);
+  beginShape();
+  vertex(0, -12);
+  bezierVertex(-8, -16, -16, -15, -22, -12);
+  vertex(-22, 13);
+  bezierVertex(-16, 10, -8, 10, 0, 14);
+  endShape(CLOSE);
 
-    // 右頁（微拱弧線書頁）
-    beginShape();
-    vertex(0, -12);
-    bezierVertex(8, -16, 16, -15, 22, -12);
-    vertex(22, 13);
-    bezierVertex(16, 10, 8, 10, 0, 14);
-    endShape(CLOSE);
+  // 右頁（微拱弧線書頁）
+  beginShape();
+  vertex(0, -12);
+  bezierVertex(8, -16, 16, -15, 22, -12);
+  vertex(22, 13);
+  bezierVertex(16, 10, 8, 10, 0, 14);
+  endShape(CLOSE);
 
-    // 書頁內文橫線
-    stroke(150);
-    strokeWeight(1.6);
-    line(-17, -6, -5, -5);
-    line(-17, 0, -5, 1);
-    line(-17, 6, -5, 7);
+  // 書頁內文橫線
+  stroke(150);
+  strokeWeight(1.6);
+  line(-17, -6, -5, -5);
+  line(-17, 0, -5, 1);
+  line(-17, 6, -5, 7);
 
-    line(5, -5, 17, -6);
-    line(5, 1, 17, 0);
-    line(5, 7, 17, 6);
+  line(5, -5, 17, -6);
+  line(5, 1, 17, 0);
+  line(5, 7, 17, 6);
 
-    popMatrix();
-  }
+  popMatrix();
+}
 
-  // 美術佔位符：購物車（商店 SHOP）
-  void drawShoppingCartIcon() {
-    pushMatrix();
-    scale(1.15);
+// 美術佔位符：購物車（商店 SHOP）
+void drawShoppingCartIcon() {
+  pushMatrix();
+  scale(1.15);
 
-    // 推車手把與車架
-    noFill();
-    stroke(40);
-    strokeWeight(3);
-    strokeJoin(ROUND);
-    strokeCap(ROUND);
-    line(-24, -14, -17, -14); // 左上推把
-    line(-17, -14, -12, 8);   // 斜支架
-    line(-12, 8, 16, 8);      // 底部托架
+  // 推車手把與車架
+  noFill();
+  stroke(40);
+  strokeWeight(3);
+  strokeJoin(ROUND);
+  strokeCap(ROUND);
+  line(-24, -14, -17, -14); // 左上推把
+  line(-17, -14, -12, 8);   // 斜支架
+  line(-12, 8, 16, 8);      // 底部托架
 
-    // 金黃色購物車籃身（梯形）
-    fill(255, 200, 50);
-    stroke(40);
-    strokeWeight(2.4);
-    quad(-15, -9, 21, -9, 16, 4, -12, 4);
+  // 金黃色購物車籃身（梯形）
+  fill(255, 200, 50);
+  stroke(40);
+  strokeWeight(2.4);
+  quad(-15, -9, 21, -9, 16, 4, -12, 4);
 
-    // 籃身網格線
-    stroke(180, 125, 20);
-    strokeWeight(1.6);
-    line(-4, -9, -3, 4);
-    line(8, -9, 7, 4);
-    line(-14, -2.5, 19, -2.5);
+  // 籃身網格線
+  stroke(180, 125, 20);
+  strokeWeight(1.6);
+  line(-4, -9, -3, 4);
+  line(8, -9, 7, 4);
+  line(-14, -2.5, 19, -2.5);
 
-    // 兩個輪子
-    fill(40);
-    noStroke();
-    ellipse(-9, 14, 7.5, 7.5);
-    ellipse(12, 14, 7.5, 7.5);
+  // 兩個輪子
+  fill(40);
+  noStroke();
+  ellipse(-9, 14, 7.5, 7.5);
+  ellipse(12, 14, 7.5, 7.5);
 
-    popMatrix();
-  }
+  popMatrix();
+}

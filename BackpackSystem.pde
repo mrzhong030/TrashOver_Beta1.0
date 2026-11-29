@@ -122,6 +122,7 @@ void drawBackpackPanel() {
 
 // 回傳 true 代表這次點擊被背包吃掉，主程式不要再處理
 boolean handleBackpackMousePressed() {
+  if (mouseButton != LEFT) return false;
   if (!canOpenBackpack()) return false;
 
   // 1. 背包沒開：只檢查圖示
