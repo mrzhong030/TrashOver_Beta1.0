@@ -12,6 +12,10 @@ PImage imgEnemyTissue, imgEnemyCigarette, imgEnemyBottle, imgEnemyCan, imgEnemyE
 
 PImage imgItemDevSword;
 
+// 各樓層守關 BOSS 立繪：imgBossFloor[0] = 第 1 層 … imgBossFloor[4] = 第 5 層
+// 對應檔案 data/boss_floor1.png ~ boss_floor5.png
+PImage[] imgBossFloor = new PImage[5];
+
 // 在 loadAll() 中加入：
 //imgItemDevSword = loadImageSafe("item_dev_sword.png");
 
@@ -52,7 +56,12 @@ void loadAll() {
   imgEnemyBottle  = loadImageSafe("enemy_bottle.png");
   imgEnemyCan     = loadImageSafe("enemy_can.png");
   imgEnemyElite   = loadImageSafe("enemy_elite.png");
-  imgEnemyBoss    = loadImageSafe("enemy_boss.png");
+  imgEnemyBoss    = loadImageSafe("enemy_boss.png");   // 通用 BOSS 圖（樓層圖缺失時的備用）
+
+  // 各樓層 BOSS 立繪
+  for (int i = 0; i < imgBossFloor.length; i++) {
+    imgBossFloor[i] = loadImageSafe("boss_floor" + (i + 1) + ".png");
+  }
   
   assetsLoaded = true;
   println("AssetManager: 載入完成（缺失圖片將使用幾何佔位符）");
@@ -177,8 +186,18 @@ void drawPlayerMarker(float x, float y) {
   popMatrix();
 }
 
+// 取得指定樓層的 BOSS 立繪；該樓層沒有圖時退回通用 enemy_boss.png
+PImage getBossImage(int floor) {
+  if (floor >= 1 && floor <= imgBossFloor.length && imgBossFloor[floor - 1] != null) {
+    return imgBossFloor[floor - 1];
+  }
+  return get("enemy_boss");
+}
+
 // 根據敵人類型取得對應立繪圖片
 PImage getEnemyImage(String enemyName) {
+  // BOSS 節點依「樓層」挑圖，不依名字比對，文本組改 BOSS 名稱也不會失效
+  if (currentNode != null && currentNode.type.equals("BOSS")) return getBossImage(currentFloor);
   if (enemyName.contains("油膩") || enemyName.contains("衛生紙")) return get("enemy_tissue");
   if (enemyName.contains("菸蒂")) return get("enemy_cigarette");
   if (enemyName.contains("寶特瓶")) return get("enemy_bottle");
