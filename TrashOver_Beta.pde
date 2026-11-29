@@ -47,6 +47,7 @@ void setup() {
   frame.setExtendedState(java.awt.Frame.MAXIMIZED_BOTH);
 
   textFont(createFont("Microsoft JhengHei", 22));
+  initAudioSystem();
   loadAll();
   loadStoryData();
   generateFloorMap(1);
@@ -65,6 +66,7 @@ void updateViewportTransform() {
 
 void draw() {
   updateViewportTransform();
+  syncCombatBGMState();
 
   // 外部邊框底色（與頂部狀態列同色系）
   background(24, 26, 32);
@@ -79,23 +81,23 @@ void draw() {
   rect(0, 0, GAME_W, GAME_H);
 
   // 2. 繪製地圖與房間彈窗
-if (gameState == 0) {
-  drawMap();
-} else if (gameState == 5) {
-  drawVisualNovelUI(); // 獨立視覺小說全畫面 UI
-} else {
-  drawMap();
-  fill(0, 0, 0, 150);
-  rect(0, 80, GAME_W, GAME_H - 80);
-  drawRoomPopup();
-}
+  if (gameState == 0) {
+    drawMap();
+  } else if (gameState == 5) {
+    drawVisualNovelUI(); // 獨立視覺小說全畫面 UI
+  } else {
+    drawMap();
+    fill(0, 0, 0, 150);
+    rect(0, 80, GAME_W, GAME_H - 80);
+    drawRoomPopup();
+  }
 
   // 3. 在縮放矩陣內最後繪製頂部狀態列（高度 80px，比例一致且蓋住上方溢出）
   drawTopUI();
 
-  //畫背包系統
+  // 畫背包系統與音訊設定按鈕／面板
   drawBackpackOverlay();
-
+  drawAudioSettingsOverlay();
 
   popMatrix();
 
@@ -106,7 +108,6 @@ if (gameState == 0) {
     rect(0, 0, offsetX, height);
     rect(width - offsetX, 0, offsetX, height);
   }
-
 }
 
 class Item {
@@ -129,6 +130,7 @@ class Item {
 
 void mousePressed() {
   updateViewportTransform();
+  if (handleAudioSettingsMousePressed()) return;
   if (handleBackpackMousePressed()) return;
   if (gameState == 0) {
     handleMapMousePressed();
@@ -147,6 +149,7 @@ void mousePressed() {
 
 void mouseDragged() {
   updateViewportTransform();
+  if (handleAudioSettingsMouseDragged()) return;
   if (gameState == 0) {
     handleMapMouseDragged();
   }
@@ -154,6 +157,7 @@ void mouseDragged() {
 
 void mouseReleased() {
   updateViewportTransform();
+  if (handleAudioSettingsMouseReleased()) return;
   if (gameState == 0) {
     handleMapMouseReleased();
   }
