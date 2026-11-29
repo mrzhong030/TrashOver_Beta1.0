@@ -24,6 +24,10 @@ String[] skillDescs = {
   "消耗 25 點能量，造成 45~62 點強力清潔傷害。"
 };
 
+//物品頁面
+int itemPage = 0;
+final int ITEMS_PER_PAGE = 6;
+
 void initPlayerInventory() {
   playerInventory.clear();
   int itemCount = 3; // 開局固定給滿 3 件實用道具
@@ -174,6 +178,36 @@ void drawBattleUI() {
       fill(180);
       textSize(28);
       text("* 你的背包裡空無一物...", boxX + 60, boxY + 130);
+      } else {
+      int maxPage = max(0, (playerInventory.size() - 1) / ITEMS_PER_PAGE);
+      itemPage = constrain(itemPage, 0, maxPage);   // 道具用完導致頁數減少時自動修正
+      int start = itemPage * ITEMS_PER_PAGE;
+      int end = min(playerInventory.size(), start + ITEMS_PER_PAGE);
+
+      float btnW = 460;
+      float btnH = 98;
+      for (int i = start; i < end; i++) {
+        Item it = playerInventory.get(i);
+        int slot = i - start;
+        float bx = boxX + 60 + (slot % 3) * (btnW + 45);
+        float by = boxY + 95 + (slot / 3) * (btnH + 22);
+        color itemColor = it.type.equals("dev_sword") ? color(255, 215, 0) : color(80, 180, 255);
+        drawUTButton(it.name + " x" + it.quantity + "\n" + it.description, bx, by, btnW, btnH, itemColor);
+      }
+
+      // 分頁按鈕（只有超過一頁才顯示）
+      if (maxPage > 0) {
+        float py = boxY + boxH - 105;
+        if (itemPage > 0) drawUTButton("上一頁", boxX + 60, py, 210, 72, color(160));
+        if (itemPage < maxPage) drawUTButton("下一頁", boxX + 390, py, 210, 72, color(160));
+        fill(255);
+        textAlign(CENTER, CENTER);
+        textSize(24);
+        text((itemPage + 1) + " / " + (maxPage + 1), boxX + 330, py + 36);
+      }
+    }
+    drawUTButton("← 返回", boxX + boxW - 260, boxY + boxH - 105, 210, 72, color(160));
+    /*
     } else {
       float btnW = 460;
       float btnH = 98;
@@ -186,6 +220,7 @@ void drawBattleUI() {
       }
     }
     drawUTButton("← 返回", boxX + boxW - 260, boxY + boxH - 105, 210, 72, color(160));
+    */
 
   } else if (battleState == BattleState.PLAYER_MSG || battleState == BattleState.ENEMY_MSG) {
     fill(255);
@@ -273,6 +308,7 @@ void handleBattleMousePressed() {
     if (overBtn(startBtnX, btnY, btnW, btnH)) {
       battleState = BattleState.SKILL_SELECT;
     } else if (overBtn(startBtnX + btnW + gap, btnY, btnW, btnH)) {
+      itemPage = 0;
       battleState = BattleState.ITEM_SELECT;
     } else if (overBtn(startBtnX + (btnW + gap) * 2, btnY, btnW, btnH)) {
       int recovered = min(maxEnergy - playerEnergy, 15);
@@ -299,7 +335,7 @@ void handleBattleMousePressed() {
     }
     return;
   }
-
+  /*
   if (battleState == BattleState.ITEM_SELECT) {
     if (overBtn(boxX + boxW - 260, boxY + boxH - 105, 210, 72)) {
       battleState = BattleState.MENU;
@@ -315,6 +351,33 @@ void handleBattleMousePressed() {
         return;
       }
     }
+  }
+  */
+    if (battleState == BattleState.ITEM_SELECT) {
+      if (overBtn(boxX + boxW - 260, boxY + boxH - 105, 210, 72)) {
+        battleState = BattleState.MENU;
+        return;
+      }
+      int maxPage = max(0, (playerInventory.size() - 1) / ITEMS_PER_PAGE);
+      itemPage = constrain(itemPage, 0, maxPage);
+
+      float py = boxY + boxH - 105;
+      if (itemPage > 0 && overBtn(boxX + 60, py, 210, 72)) { itemPage--; return; }
+      if (itemPage < maxPage && overBtn(boxX + 390, py, 210, 72)) { itemPage++; return; }
+
+      int start = itemPage * ITEMS_PER_PAGE;
+      int end = min(playerInventory.size(), start + ITEMS_PER_PAGE);
+      float btnW = 460;
+      float btnH = 98;
+      for (int i = start; i < end; i++) {
+        int slot = i - start;
+        float bx = boxX + 60 + (slot % 3) * (btnW + 45);
+        float by = boxY + 95 + (slot / 3) * (btnH + 22);
+        if (overBtn(bx, by, btnW, btnH)) {
+          useItem(i);   // i 是背包中的實際索引，不用再換算
+          return;
+        }
+      }
   }
 }
 

@@ -348,6 +348,7 @@ void handleMapMouseReleased() {
 
 // 滑鼠滾輪橫向捲動地圖
 void handleMapMouseWheel(float count) {
+  if (backpackOpen) return;
   targetMapScrollX = constrain(targetMapScrollX - count * 90, -maxMapScrollX, 0);
 }
 
