@@ -54,10 +54,8 @@ void generateShopItems() {
 }
 
 void drawShopUI() {
-  // 1. 全畫面深色背景（保留頂部 80px 狀態列）
-  fill(24, 26, 32);
-  noStroke();
-  rect(0, 80, GAME_W, GAME_H - 80);
+  // 1. 全畫面背景（保留頂部 80px 狀態列；缺圖時為原本的深色底）
+  drawSceneBackground(imgBgShop, color(24, 26, 32), BG_DIM_SHOP);
 
   // 2. 左側：商人立繪 + 台詞框 + 離開按鈕
   float leftX = 80;

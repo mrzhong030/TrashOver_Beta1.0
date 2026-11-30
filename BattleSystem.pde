@@ -236,9 +236,7 @@ void resetBattle() {
 }
 
 void drawBattleUI() {
-  fill(22, 24, 30);
-  noStroke();
-  rect(0, 80, GAME_W, GAME_H - 80);
+  drawSceneBackground(imgBgBattle, color(22, 24, 30), BG_DIM_BATTLE); // 戰鬥背景（缺圖時為原本的深色底）
 
   if (currentDialogue.equals("")) {
     currentDialogue = "* 「" + enemyName + "」擋住了你的去路！\n* 準備開始清理作業。";

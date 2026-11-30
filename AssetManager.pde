@@ -16,6 +16,15 @@ PImage imgItemDevSword;
 // 對應檔案 data/boss_floor1.png ~ boss_floor5.png
 PImage[] imgBossFloor = new PImage[5];
 
+// 場景背景圖（data/bg_battle_dorm.png、bg_map.png、bg_shop.png）
+// 建議尺寸 1920×1000（畫在頂部 80px 狀態列下方）；尺寸不同時會等比例放大並置中裁切，不會變形
+PImage imgBgBattle, imgBgMap, imgBgShop;
+
+// 背景上方覆蓋的半透明黑色，讓 UI 與文字更清楚：0 = 不覆蓋，255 = 全黑
+final int BG_DIM_BATTLE = 90;
+final int BG_DIM_MAP    = 0;
+final int BG_DIM_SHOP   = 90;
+
 // 主角攻擊動畫：data/char_player_attack1.png ~ char_player_attack7.png
 final int PLAYER_ATTACK_FRAMES = 7;
 PImage[] imgPlayerAttack = new PImage[PLAYER_ATTACK_FRAMES];
@@ -71,6 +80,11 @@ void loadAll() {
   for (int i = 0; i < PLAYER_ATTACK_FRAMES; i++) {
     imgPlayerAttack[i] = loadImageSafe("char_player_attack" + (i + 1) + ".png");
   }
+
+  // 場景背景
+  imgBgBattle = loadImageSafe("bg_battle_dorm.png");
+  imgBgMap    = loadImageSafe("bg_map.png");
+  imgBgShop   = loadImageSafe("bg_shop.png");
   
   assetsLoaded = true;
   println("AssetManager: 載入完成（缺失圖片將使用幾何佔位符）");
@@ -210,6 +224,36 @@ PImage getPlayerAttackFrame() {
   float progress = 1.0 - (float)animTimer / ANIM_DURATION;   // 0 -> 1
   int idx = constrain(int(progress * PLAYER_ATTACK_FRAMES), 0, PLAYER_ATTACK_FRAMES - 1);
   return imgPlayerAttack[idx];
+}
+
+// 繪製場景背景（範圍：狀態列以下的整個畫面）
+// 有圖：等比例填滿並置中裁切，再蓋上 dimAlpha 的半透明黑；沒圖：塗 fallback 純色（維持原本樣子）
+void drawSceneBackground(PImage img, color fallback, int dimAlpha) {
+  float x = 0, y = 80, w = GAME_W, h = GAME_H - 80;
+  pushStyle();
+  noStroke();
+  if (img == null) {
+    fill(fallback);
+    rect(x, y, w, h);
+  } else {
+    drawImageCover(img, x, y, w, h);
+    if (dimAlpha > 0) {
+      fill(0, dimAlpha);
+      rect(x, y, w, h);
+    }
+  }
+  popStyle();
+}
+
+// 等比例放大到蓋滿 (x, y, w, h)，超出的部分從中間裁掉，圖不會被拉伸
+void drawImageCover(PImage img, float x, float y, float w, float h) {
+  float s = max(w / img.width, h / img.height);
+  float srcW = w / s;
+  float srcH = h / s;
+  int sx = round((img.width - srcW) / 2);
+  int sy = round((img.height - srcH) / 2);
+  imageMode(CORNER);
+  image(img, x, y, w, h, sx, sy, sx + round(srcW), sy + round(srcH));
 }
 
 // 根據敵人類型取得對應立繪圖片

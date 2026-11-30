@@ -166,6 +166,9 @@ void drawMap() {
     mapScrollX = lerp(mapScrollX, targetMapScrollX, 0.14);
   }
 
+  // 地圖背景：固定在畫面上，不隨地圖左右捲動（缺圖時為原本的淺灰白底）
+  drawSceneBackground(imgBgMap, color(245, 245, 248), BG_DIM_MAP);
+
   pushMatrix();
   translate(mapScrollX, 0);
 
