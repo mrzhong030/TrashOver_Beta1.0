@@ -155,7 +155,7 @@ void drawPlaceholder(String type, float x, float y, float w, float h) {
   // 標示文字
   fill(255);
   textAlign(CENTER, CENTER);
-  textSize(11);
+  textSize(10);
   text(type, w/2, h/2);
   
   popMatrix();
