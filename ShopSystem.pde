@@ -196,6 +196,7 @@ void handleShopMousePressed() {
 
   // 1. 離開商店
   if (overBtn(leftX, leaveY, leftW, 76)) {
+    playSFX(SFX_CLICK);
     statusLog = "離開了福利社阿姨的秘密攤位。";
     gameState = 0;
     return;
@@ -213,10 +214,12 @@ void handleShopMousePressed() {
       money -= refreshCost;
       shopRefreshCount++;
       generateShopItems();
+      playSFX(SFX_REFRESH);
       merchantDialogue = "「剛從倉庫翻出來的新貨，看看有沒有合適的！」";
       statusLog = "花費 $" + refreshCost + " 刷新了商店貨架！";
     } else {
       merchantDialogue = "「同學，你的回收金不夠刷新貨架喔！」";
+      playSFX(SFX_ERROR);
       statusLog = "回收金不足，無法刷新！";
     }
     return;
@@ -243,8 +246,11 @@ void handleShopMousePressed() {
       if (money >= item.price) {
         money -= item.price;
         item.isSoldOut = true;
+        playSFX(SFX_BUY);
 if (item.category.equals("HEAL")) {
+          int previousHP = playerHP;
           playerHP = min(maxHP, playerHP + item.value);
+          playHealSFX(previousHP);
           merchantDialogue = "「謝啦！這罐拿去用，精神好多了吧？」";
           statusLog = "購買「" + item.name + "」，恢復了 " + item.value + " 點 HP！";
         } else if (item.category.equals("ENERGY")) {
@@ -268,6 +274,7 @@ if (item.category.equals("HEAL")) {
         }
       } else {
         merchantDialogue = "「錢不夠還想拿？先去多清理幾間寢室吧！」";
+        playSFX(SFX_ERROR);
         statusLog = "回收金不足！需要 $" + item.price;
       }
       return;

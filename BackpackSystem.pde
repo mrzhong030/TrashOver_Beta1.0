@@ -14,6 +14,7 @@ boolean canOpenBackpack() {
 void toggleBackpack() {
   if (!backpackOpen && !canOpenBackpack()) return;
   backpackOpen = !backpackOpen;
+  playSFX(SFX_CLICK);
   backpackPage = 0;
   backpackMsg = "";
 }
@@ -154,8 +155,8 @@ boolean handleBackpackMousePressed() {
   backpackPage = constrain(backpackPage, 0, maxPage);
 
   float navY = py + ph - 105;
-  if (backpackPage > 0 && overBtn(px + 60, navY, 210, 72)) { backpackPage--; return true; }
-  if (backpackPage < maxPage && overBtn(px + 390, navY, 210, 72)) { backpackPage++; return true; }
+  if (backpackPage > 0 && overBtn(px + 60, navY, 210, 72)) { backpackPage--; playSFX(SFX_CLICK); return true; }
+  if (backpackPage < maxPage && overBtn(px + 390, navY, 210, 72)) { backpackPage++; playSFX(SFX_CLICK); return true; }
 
   int start = backpackPage * ITEMS_PER_PAGE;
   int end = min(total, start + ITEMS_PER_PAGE);
@@ -176,6 +177,7 @@ boolean handleBackpackMousePressed() {
 void useItemInBackpack(int idx) {
   if (idx < 0 || idx >= playerInventory.size()) return;
   Item it = playerInventory.get(idx);
+  int previousHP = playerHP;
 
   if (it.type.equals("heal")) {
     playerHP = min(maxHP, playerHP + it.value);
@@ -185,9 +187,12 @@ void useItemInBackpack(int idx) {
     backpackMsg = "* 使用了「" + it.name + "」，恢復 " + it.value + " 點能量！";
   } else {
     backpackMsg = "* 「" + it.name + "」只能在戰鬥中使用。";
+    playSFX(SFX_ERROR);
     return; // 不消耗
   }
 
+  playSFX(SFX_ITEM);
+  playHealSFX(previousHP);
   it.quantity--;
   if (it.quantity <= 0) playerInventory.remove(idx);
 }

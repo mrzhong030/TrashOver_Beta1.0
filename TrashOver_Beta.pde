@@ -1,4 +1,4 @@
-// 遊戲狀態：0=地圖探索, 1=戰鬥中, 2=事件/劇情, 3=商店, 4=勝利/失敗
+// 遊戲狀態：0=地圖探索, 1=戰鬥中, 2=事件/劇情, 3=商店, 4=勝利/失敗, 5=視覺小說
 int gameState = 0;
 
 // 固定 16:9 標準邏輯解析度
@@ -66,7 +66,7 @@ void updateViewportTransform() {
 
 void draw() {
   updateViewportTransform();
-  syncCombatBGMState();
+  syncBGMState();
 
   // 外部邊框底色（與頂部狀態列同色系）
   background(24, 26, 32);

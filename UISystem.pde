@@ -110,6 +110,7 @@ void drawEventChoices(float areaCenterY) {
 
 void handleEventMousePressed() {
   if (currentEventChoices == null || currentEventChoices.size() == 0) {
+    if (overBtn(GAME_W/2 - 130, GAME_H/2 + 105, 260, 65)) playSFX(SFX_CLICK);
     gameState = 0;
     return;
   }
@@ -126,6 +127,7 @@ void handleEventMousePressed() {
     float btnY = startY + i * (btnH + gap);
     if (overBtn(btnX, btnY, btnW, btnH)) {
       JSONObject choice = currentEventChoices.getJSONObject(i);
+      playSFX(SFX_CLICK);
       applyChoice(choice);
       statusLog = choice.getString("result_text");
       currentEventChoices = null;
@@ -138,6 +140,7 @@ void handleEventMousePressed() {
 void handleEndingMousePressed() {
   float centerY = GAME_H / 2 + 30;
   if (overBtn(GAME_W/2 - 130, centerY + 110, 260, 65)) {
+    playSFX(SFX_CLICK);
     currentFloor = 1;
     maxHP = 150;
     playerHP = maxHP;

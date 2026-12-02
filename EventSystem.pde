@@ -302,7 +302,9 @@ void applyChoice(JSONObject choice) {
   int moneyChange = choice.getInt("money_change");
   int energyChange = choice.isNull("energy_change") ? 0 : choice.getInt("energy_change");
 
+  int previousHP = playerHP;
   playerHP = constrain(playerHP + hpChange, 0, maxHP);
+  playHealSFX(previousHP);
   playerEnergy = constrain(playerEnergy + energyChange, 0, maxEnergy);
   money += moneyChange;
 
