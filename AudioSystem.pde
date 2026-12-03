@@ -1,0 +1,467 @@
+// 場景 BGM、操作音效與音量設定
+import javax.sound.sampled.*;
+import java.io.File;
+
+final int BGM_FADE_MS = 670;
+final int BGM_SKIP_SECONDS = 5;
+final String[] bgmFiles = {
+  "BGM_Map.wav", "Pixel_Combat_Loop.wav", "BGM_Story.wav", "BGM_Shop.wav", "BGM_Ending.wav"
+};
+final String[] sfxFiles = {
+  "SFX_Attack.wav", "SFX_Skill.wav", "SFX_Hit.wav", "SFX_Buy.wav",
+  "SFX_Refresh.wav", "SFX_Click.wav", "SFX_Error.wav", "SFX_Heal.wav", "SFX_Item.wav"
+};
+final int SFX_ATTACK = 0, SFX_SKILL = 1, SFX_HIT = 2, SFX_BUY = 3,
+  SFX_REFRESH = 4, SFX_CLICK = 5, SFX_ERROR = 6, SFX_HEAL = 7, SFX_ITEM = 8;
+
+AudioTrack[] bgmTracks = new AudioTrack[bgmFiles.length];
+AudioTrack[] sfxTracks = new AudioTrack[sfxFiles.length];
+AudioTrack activeBGM;
+boolean bgmPlaying = false;
+float currentFade = 0;
+int lastAudioUpdate;
+
+final int BGM_CHANNEL = 0, SFX_CHANNEL = 1;
+final int NO_AUDIO_CHANNEL = -1;
+float[] audioVolume = {0.25, 0.50};
+float[] lastNonZeroVolume = {0.25, 0.50};
+boolean audioSettingsOpen = false;
+int draggingAudioChannel = NO_AUDIO_CHANNEL;
+final float AUDIO_PANEL_W = 760, AUDIO_PANEL_H = 550;
+
+class AudioTrack {
+  final Clip clip;
+  final String filename;
+  final FloatControl gain;
+  final FloatControl linearVolume;
+  final AudioFormat format;
+  final byte[] pcm;
+  float volume;
+  SourceDataLine softwareLine;
+  int framePosition;
+
+  AudioTrack(Clip clip, String filename, AudioFormat format, byte[] pcm, int startByte) {
+    this.clip = clip;
+    this.filename = filename;
+    this.format = format;
+    gain = findVolumeControl(clip, FloatControl.Type.MASTER_GAIN);
+    linearVolume = gain == null ? findVolumeControl(clip, FloatControl.Type.VOLUME) : null;
+    if (gain == null && linearVolume == null) {
+      this.pcm = startByte == 0 ? pcm : java.util.Arrays.copyOfRange(pcm, startByte, pcm.length);
+    } else {
+      this.pcm = null;
+    }
+  }
+
+  synchronized void setVolume(float volume) {
+    this.volume = volume;
+    if (gain != null) {
+      float dB = volume == 0 ? gain.getMinimum() : (float)(20 * Math.log10(volume));
+      gain.setValue(constrain(dB, gain.getMinimum(), gain.getMaximum()));
+    } else if (linearVolume != null) {
+      linearVolume.setValue(constrain(volume, linearVolume.getMinimum(), linearVolume.getMaximum()));
+    }
+  }
+
+  synchronized void rewind() {
+    framePosition = 0;
+    clip.setFramePosition(0);
+  }
+
+  synchronized void start(boolean loop) throws LineUnavailableException {
+    if (pcm == null) {
+      if (loop) clip.loop(Clip.LOOP_CONTINUOUSLY);
+      else clip.start();
+      return;
+    }
+
+    SourceDataLine line = javax.sound.sampled.AudioSystem.getSourceDataLine(format);
+    try {
+      line.open(format, format.getFrameSize() * round(format.getSampleRate() * 0.04));
+      line.start();
+    } catch (LineUnavailableException | RuntimeException e) {
+      line.close();
+      throw e;
+    }
+    softwareLine = line;
+    int startFrame = framePosition;
+    Thread output = new Thread(() -> streamPCM(line, startFrame, loop), "TrashOver audio " + filename);
+    output.setDaemon(true);
+    output.start();
+  }
+
+  // 以短區塊調整快取中的 16-bit PCM，音量變更無須中斷或重開音檔。
+  void streamPCM(SourceDataLine line, int startFrame, boolean loop) {
+    int frameSize = format.getFrameSize();
+    int offset = startFrame * frameSize;
+    byte[] buffer = new byte[frameSize * 256];
+    try {
+      while (true) {
+        synchronized (this) {
+          if (softwareLine != line) return;
+          if (offset == pcm.length && loop) offset = 0;
+          if (offset == pcm.length && line.getLongFramePosition() >= pcm.length / frameSize - startFrame) {
+            stop();
+            return;
+          }
+
+          int count = min(buffer.length, min(line.available(), pcm.length - offset));
+          count -= count % frameSize;
+          if (count > 0) {
+            scalePCM(pcm, offset, buffer, count, volume);
+            offset += line.write(buffer, 0, count);
+            continue;
+          }
+        }
+        Thread.sleep(3);
+      }
+    } catch (RuntimeException e) {
+      println("AudioSystem: " + filename + " 播放中斷（" + e + "）");
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    } finally {
+      synchronized (this) {
+        if (softwareLine == line) stop();
+      }
+    }
+  }
+
+  synchronized void stop() {
+    if (pcm == null) {
+      clip.stop();
+      clip.flush();
+    } else if (softwareLine != null) {
+      SourceDataLine line = softwareLine;
+      softwareLine = null;
+      framePosition = (int)((framePosition + line.getLongFramePosition()) % (pcm.length / format.getFrameSize()));
+      line.stop();
+      line.flush();
+      line.close();
+    }
+  }
+
+  synchronized void close() {
+    try {
+      stop();
+    } finally {
+      clip.close();
+    }
+  }
+}
+
+FloatControl findVolumeControl(Clip clip, FloatControl.Type type) {
+  if (!clip.isControlSupported(type)) return null;
+  return (FloatControl) clip.getControl(type);
+}
+
+void scalePCM(byte[] source, int offset, byte[] output, int length, float volume) {
+  for (int i = 0; i < length; i += 2) {
+    int sample = (source[offset + i] & 0xff) | (source[offset + i + 1] << 8);
+    int scaled = round(sample * volume);
+    output[i] = (byte) scaled;
+    output[i + 1] = (byte)(scaled >> 8);
+  }
+}
+
+void initAudioSystem() {
+  for (int i = 0; i < bgmFiles.length; i++) bgmTracks[i] = loadAudioTrack(bgmFiles[i], BGM_SKIP_SECONDS);
+  for (int i = 0; i < sfxFiles.length; i++) sfxTracks[i] = loadAudioTrack(sfxFiles[i], 0);
+  registerMethod("dispose", new AudioCleanup());
+  lastAudioUpdate = millis();
+}
+
+// 每個音檔各自載入一次，失敗只影響該音檔。
+AudioTrack loadAudioTrack(String filename, int skipSeconds) {
+  File file = new File(dataPath(filename));
+  if (!file.isFile()) {
+    println("AudioSystem: 載入失敗 " + filename + "（找不到檔案）");
+    return null;
+  }
+
+  Clip clip = null;
+  try (AudioInputStream source = javax.sound.sampled.AudioSystem.getAudioInputStream(file)) {
+    AudioFormat original = source.getFormat();
+    // macOS 的 24-bit Clip 可能沒有音量控制。統一使用 16-bit PCM，保留取樣率與聲道數。
+    AudioFormat format = new AudioFormat(original.getSampleRate(), 16, original.getChannels(), true, false);
+    byte[] pcm;
+    if (format.matches(original)) {
+      pcm = source.readAllBytes();
+    } else {
+      try (AudioInputStream decoded = javax.sound.sampled.AudioSystem.getAudioInputStream(format, source)) {
+        pcm = decoded.readAllBytes();
+      }
+    }
+    if (pcm.length == 0 || pcm.length % format.getFrameSize() != 0) {
+      throw new IllegalArgumentException("PCM 資料為空或未對齊影格");
+    }
+    // 讓 Clip 與軟體播放都從略過後的內容開始，循環時也會回到同一個起點。
+    int skipFrames = round(format.getSampleRate() * skipSeconds);
+    int totalFrames = pcm.length / format.getFrameSize();
+    int startByte = skipFrames < totalFrames ? skipFrames * format.getFrameSize() : 0;
+    clip = (Clip) javax.sound.sampled.AudioSystem.getLine(new DataLine.Info(Clip.class, format));
+    clip.open(format, pcm, startByte, pcm.length - startByte);
+    return new AudioTrack(clip, filename, format, pcm, startByte);
+  } catch (Exception e) {
+    if (clip != null) clip.close();
+    println("AudioSystem: 載入失敗 " + filename + "（" + e + "）");
+    return null;
+  }
+}
+
+public class AudioCleanup {
+  public void dispose() {
+    for (AudioTrack track : bgmTracks) if (track != null) track.close();
+    for (AudioTrack track : sfxTracks) if (track != null) track.close();
+  }
+}
+
+AudioTrack getSceneBGM() {
+  // 狀態 5（視覺小說）與狀態 2（事件／劇情）共用同一首。
+  int index = gameState == 5 ? 2 : gameState;
+  return index >= 0 && index < bgmTracks.length ? bgmTracks[index] : null;
+}
+
+void syncBGMState() {
+  int now = millis();
+  float fadeChange = max(0, now - lastAudioUpdate) / (float)BGM_FADE_MS;
+  lastAudioUpdate = now;
+  AudioTrack desiredBGM = getSceneBGM();
+
+  if (activeBGM != null && activeBGM != desiredBGM) {
+    currentFade = bgmPlaying ? max(0, currentFade - fadeChange) : 0;
+    if (currentFade > 0) {
+      applyBGMVolume();
+      return;
+    }
+    stopBGM();
+    activeBGM = null;
+  }
+
+  if (activeBGM == null) {
+    activeBGM = desiredBGM;
+    currentFade = 0;
+    if (activeBGM != null) activeBGM.rewind();
+  } else {
+    currentFade = min(1, currentFade + fadeChange);
+  }
+  applyBGMVolume();
+}
+
+void stopBGM() {
+  if (!bgmPlaying) return;
+  activeBGM.stop();
+  bgmPlaying = false;
+}
+
+void applyBGMVolume() {
+  if (activeBGM == null) return;
+  if (audioVolume[BGM_CHANNEL] == 0) {
+    stopBGM(); // 停止輸出，避免裝置最低增益仍有殘聲。
+    return;
+  }
+  try {
+    activeBGM.setVolume(audioVolume[BGM_CHANNEL] * currentFade);
+    if (!bgmPlaying) {
+      activeBGM.start(true);
+      bgmPlaying = true;
+    }
+  } catch (LineUnavailableException | RuntimeException e) {
+    println("AudioSystem: 無法播放 " + activeBGM.filename + "，已略過（" + e + "）");
+    activeBGM.close();
+    for (int i = 0; i < bgmTracks.length; i++) {
+      if (bgmTracks[i] == activeBGM) bgmTracks[i] = null;
+    }
+    activeBGM = null;
+    bgmPlaying = false;
+    currentFade = 0;
+  }
+}
+
+void playSFX(int sound) {
+  AudioTrack track = sfxTracks[sound];
+  float volume = audioVolume[SFX_CHANNEL];
+  if (track == null || volume == 0) return;
+  try {
+    track.stop();
+    track.rewind();
+    track.setVolume(volume);
+    track.start(false);
+  } catch (LineUnavailableException | RuntimeException e) {
+    println("AudioSystem: 無法播放 " + track.filename + "（" + e + "）");
+  }
+}
+
+void playHealSFX(int previousHP) {
+  if (playerHP > previousHP) playSFX(SFX_HEAL);
+}
+
+void setAudioVolume(int channel, float volume) {
+  audioVolume[channel] = constrain(volume, 0, 1);
+  if (audioVolume[channel] > 0) lastNonZeroVolume[channel] = audioVolume[channel];
+
+  if (channel == BGM_CHANNEL) {
+    applyBGMVolume();
+  } else {
+    for (AudioTrack track : sfxTracks) {
+      if (track == null) continue;
+      if (audioVolume[channel] == 0) track.stop();
+      else track.setVolume(audioVolume[channel]);
+    }
+  }
+}
+
+float[] audioSettingsIconRect() {
+  return new float[]{GAME_W - 154, GAME_H - 78, 64, 64};
+}
+
+void toggleAudioSettings() {
+  audioSettingsOpen = !audioSettingsOpen;
+  draggingAudioChannel = NO_AUDIO_CHANNEL;
+  playSFX(SFX_CLICK);
+}
+
+void drawAudioSettingsOverlay() {
+  if (!canOpenBackpack()) {
+    audioSettingsOpen = false;
+    draggingAudioChannel = NO_AUDIO_CHANNEL;
+    return;
+  }
+
+  drawAudioSettingsIcon();
+  if (audioSettingsOpen) drawAudioSettingsPanel();
+}
+
+void drawAudioSettingsIcon() {
+  float[] r = audioSettingsIconRect();
+  float x = r[0], y = r[1], s = r[2];
+  boolean hover = overBtn(x, y, s, s) || audioSettingsOpen;
+
+  pushStyle();
+  fill(hover ? color(60, 66, 84) : color(30, 33, 42));
+  stroke(hover ? color(120, 210, 255) : color(200));
+  strokeWeight(hover ? 3.5 : 2.5);
+  rect(x, y, s, s, 12);
+
+  float cx = x + s / 2.0;
+  float cy = y + s / 2.0;
+  noStroke();
+  fill(hover ? color(120, 210, 255) : color(230));
+  for (int i = 0; i < 8; i++) {
+    float ang = i * TWO_PI / 8.0;
+    pushMatrix();
+    translate(cx + cos(ang) * 14, cy + sin(ang) * 14);
+    rotate(ang);
+    rectMode(CENTER);
+    rect(0, 0, 8, 6, 2);
+    popMatrix();
+  }
+  ellipse(cx, cy, 20, 20);
+  fill(hover ? color(60, 66, 84) : color(30, 33, 42));
+  ellipse(cx, cy, 8, 8);
+  popStyle();
+}
+
+void drawAudioSettingsPanel() {
+  pushStyle();
+  noStroke();
+  fill(0, 175);
+  rect(0, 0, GAME_W, GAME_H);
+
+  float px = (GAME_W - AUDIO_PANEL_W) / 2;
+  float py = (GAME_H - AUDIO_PANEL_H) / 2;
+  fill(12, 14, 18);
+  stroke(255);
+  strokeWeight(5);
+  rect(px, py, AUDIO_PANEL_W, AUDIO_PANEL_H, 8);
+
+  fill(120, 200, 255);
+  noStroke();
+  textAlign(LEFT, TOP);
+  textSize(32);
+  text("音訊設定", px + 50, py + 28);
+
+  drawAudioVolumeRow(BGM_CHANNEL, "背景音樂 BGM", px, py + 90);
+  drawAudioVolumeRow(SFX_CHANNEL, "操作音效 SFX", px, py + 280);
+  drawUTButton("關閉", px + AUDIO_PANEL_W - 225, py + 475, 175, 54, color(160));
+  popStyle();
+}
+
+void drawAudioVolumeRow(int channel, String label, float x, float y) {
+  float volume = audioVolume[channel];
+  float sliderW = AUDIO_PANEL_W - 120;
+  fill(220);
+  noStroke();
+  textAlign(LEFT, TOP);
+  textSize(24);
+  text(label + "  " + round(volume * 100) + "%", x + 50, y);
+
+  fill(50, 56, 70);
+  stroke(180);
+  strokeWeight(2);
+  rect(x + 60, y + 50, sliderW, 24, 12);
+  noStroke();
+  fill(90, 205, 130);
+  rect(x + 60, y + 50, sliderW * volume, 24, 12);
+  fill(255);
+  stroke(30);
+  ellipse(x + 60 + sliderW * volume, y + 62, 34, 34);
+
+  drawUTButton(volume == 0 ? "取消靜音" : "靜音", x + 50, y + 95, 175, 60, color(255, 190, 60));
+  drawUTButton("音量 -10%", x + 245, y + 95, 165, 60, color(120, 200, 255));
+  drawUTButton("音量 +10%", x + 425, y + 95, 165, 60, color(120, 200, 255));
+}
+
+boolean handleAudioSettingsMousePressed() {
+  if (mouseButton != LEFT || !canOpenBackpack()) return false;
+
+  float[] r = audioSettingsIconRect();
+  if (overBtn(r[0], r[1], r[2], r[3])) {
+    toggleAudioSettings();
+    return true;
+  }
+  if (!audioSettingsOpen) return false;
+
+  float px = (GAME_W - AUDIO_PANEL_W) / 2;
+  float py = (GAME_H - AUDIO_PANEL_H) / 2;
+  if (overBtn(px + AUDIO_PANEL_W - 225, py + 475, 175, 54)) {
+    toggleAudioSettings();
+    return true;
+  }
+
+  for (int channel = BGM_CHANNEL; channel <= SFX_CHANNEL; channel++) {
+    float y = py + 90 + 190 * channel;
+    if (overBtn(px + 42, y + 32, AUDIO_PANEL_W - 84, 56)) {
+      draggingAudioChannel = channel;
+      handleAudioSettingsMouseDragged();
+      playSFX(SFX_CLICK);
+      break;
+    }
+
+    float volume = audioVolume[channel];
+    if (overBtn(px + 50, y + 95, 175, 60)) {
+      setAudioVolume(channel, volume > 0 ? 0 : lastNonZeroVolume[channel]);
+    } else if (overBtn(px + 245, y + 95, 165, 60)) {
+      setAudioVolume(channel, (round(volume * 100) - 10) / 100.0);
+    } else if (overBtn(px + 425, y + 95, 165, 60)) {
+      setAudioVolume(channel, (round(volume * 100) + 10) / 100.0);
+    } else {
+      continue;
+    }
+    playSFX(SFX_CLICK);
+    break;
+  }
+  return true;
+}
+
+boolean handleAudioSettingsMouseDragged() {
+  if (!audioSettingsOpen || draggingAudioChannel == NO_AUDIO_CHANNEL) return false;
+  float sliderX = (GAME_W - AUDIO_PANEL_W) / 2 + 60;
+  setAudioVolume(draggingAudioChannel, (vMouseX - sliderX) / (AUDIO_PANEL_W - 120));
+  return true;
+}
+
+boolean handleAudioSettingsMouseReleased() {
+  if (draggingAudioChannel == NO_AUDIO_CHANNEL) return false;
+  draggingAudioChannel = NO_AUDIO_CHANNEL;
+  return true;
+}
