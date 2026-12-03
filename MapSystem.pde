@@ -178,6 +178,7 @@ void drawMap() {
   // 1. 畫連線
   for (Node n : nodes) {
     for (Node target : n.next) {
+      if (!isMapSpanVisible(n.x, target.x)) continue; // 整條連線都在畫面外就不畫
       if (n == currentNode) {
         stroke(255, 140, 0);
         strokeWeight(5);
@@ -191,6 +192,7 @@ void drawMap() {
 
   // 2. 再畫節點與圖示
   for (Node n : nodes) {
+    if (!isMapSpanVisible(n.x, n.x)) continue; // 畫面外的節點不畫
     boolean canMove = currentNode.next.contains(n);
     n.display(n == currentNode, canMove);
   }
@@ -256,6 +258,13 @@ void drawMapScrollbar() {
   textAlign(CENTER, BOTTOM);
   textSize(18);
   text("← 左鍵拖曳或滾輪捲動地圖 ｜ 右鍵自由畫線標註 →", GAME_W / 2, barY - 8);
+}
+
+// 地圖上 x1~x2 這段（地圖座標）在捲動後是否有任何部分出現在畫面上（左右各留 150px 緩衝）
+boolean isMapSpanVisible(float x1, float x2) {
+  float left = min(x1, x2) + mapScrollX;
+  float right = max(x1, x2) + mapScrollX;
+  return right > -150 && left < GAME_W + 150;
 }
 
 void drawArrow(float x1, float y1, float x2, float y2, float offset) {
@@ -457,9 +466,7 @@ class Node {
 
     PImage iconImg = getIconByType(type);
     if (iconImg != null) {
-      imageMode(CENTER);
-      image(iconImg, 0, 0, 72, 72);
-      imageMode(CORNER);
+      drawImageCachedCenter(iconImg, 0, 0, 72, 72);
     } else {
       textAlign(CENTER, CENTER);
       if (type.equals("START")) {

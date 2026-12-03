@@ -169,9 +169,7 @@ void drawPlayerMarker(float x, float y) {
   PImage img = get("player_marker");
   if (img != null) {
     float markerSize = 68;
-    imageMode(CENTER);
-    image(img, x, y - 72 + bob, markerSize, markerSize);
-    imageMode(CORNER);
+    drawImageCachedCenter(img, x, y - 72 + bob, markerSize, markerSize);
     return;
   }
 
@@ -286,6 +284,29 @@ PImage makeCoverImage(PImage img, int pw, int ph, int dimAlpha) {
   out.updatePixels();
   out.format = RGB;       // 背景不需要透明度，用 RGB 格式貼圖更快
   return out;
+}
+
+// 以 (cx, cy) 為中心畫一張縮放成 w×h 的小圖（地圖圖示、玩家標記用）
+// 效能：跟背景一樣，第一次先縮放成螢幕上的實際像素大小存起來，之後每幀直接貼上，不再每幀縮放。
+HashMap<PImage, PImage> spriteScaledCache = new HashMap<PImage, PImage>();
+
+void drawImageCachedCenter(PImage img, float cx, float cy, float w, float h) {
+  int pw = max(1, round(w * uiScale));
+  int ph = max(1, round(h * uiScale));
+  PImage cached = spriteScaledCache.get(img);
+  if (cached == null || cached.width != pw || cached.height != ph) {
+    cached = img.copy();
+    cached.resize(pw, ph);
+    spriteScaledCache.put(img, cached);
+  }
+  pushMatrix();
+  translate(cx, cy);
+  scale(1.0 / uiScale);   // 抵銷整體縮放，以預先縮好的尺寸貼上
+  pushStyle();
+  imageMode(CORNER);
+  image(cached, -pw / 2, -ph / 2);
+  popStyle();
+  popMatrix();
 }
 
 // 根據敵人類型取得對應立繪圖片
