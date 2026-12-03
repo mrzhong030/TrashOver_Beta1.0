@@ -4,18 +4,16 @@
 // ============================================
 
 class VNLine {
-  String speaker;
-  String text;
-  String bgKey;
-  String leftKey;
-  String rightKey;
+  String speaker, text, bgKey, leftKey, rightKey;
+  String focus;
 
-  VNLine(String speaker, String text, String bgKey, String leftKey, String rightKey) {
+  VNLine(String speaker, String text, String bgKey, String leftKey, String rightKey, String focus) {
     this.speaker = speaker;
     this.text = text;
     this.bgKey = bgKey;
     this.leftKey = leftKey;
     this.rightKey = rightKey;
+    this.focus = focus;
   }
 }
 
@@ -52,18 +50,19 @@ void startVisualNovel(JSONObject storyObj, boolean isPrologue, boolean goToEndin
           d.getString("text"),
           d.getString("bg"),
           d.getString("left"),
-          d.getString("right")
+          d.getString("right"),
+          d.isNull("focus") ? "" : d.getString("focus")
         ));
       }
     }
 
     if (vnScript.size() == 0) {
       String desc = storyObj.isNull("description") ? "劇情載入中..." : storyObj.getString("description");
-      vnScript.add(new VNLine("旁白", desc, "bg_vn_dorm_hall", "vn_player_normal", ""));
+      vnScript.add(new VNLine("旁白", desc, "bg_vn_dorm_hall", "vn_player_normal", "",""));
     }
   } else {
     vnTitle = isPrologue ? "序章宿舍淨化作戰" : "主線劇情";
-    vnScript.add(new VNLine("旁白", "（文本組尚未填寫此段劇情，點擊畫面繼續）", "bg_vn_dorm_hall", "vn_player_normal", ""));
+    vnScript.add(new VNLine("旁白", "（文本組尚未填寫此段劇情，點擊畫面繼續）", "bg_vn_dorm_hall", "vn_player_normal", "",""));
     vnChoices = null;
   }
 
@@ -92,14 +91,16 @@ void drawVisualNovelUI() {
   float charBottomY = 740;
   float sideMargin = 110;
 
-  boolean leftSpeaking = curr.speaker.contains("主角") || curr.speaker.contains("你");
-  boolean rightSpeaking = !leftSpeaking && !curr.speaker.equals("旁白") && !curr.speaker.isEmpty();
+  boolean leftLit  = curr.focus.equals("L") || curr.focus.equals("B") || curr.focus.isEmpty();
+  boolean rightLit = curr.focus.equals("R") || curr.focus.equals("B") || curr.focus.isEmpty();
 
   if (!curr.leftKey.isEmpty()) {
-    drawVNCharacter(curr.leftKey, sideMargin, charBottomY - charMaxH, charMaxW, charMaxH, leftSpeaking || curr.rightKey.isEmpty());
+    drawVNCharacter(curr.leftKey, sideMargin, charBottomY - charMaxH, charMaxW, charMaxH,
+            leftLit || curr.rightKey.isEmpty());
   }
   if (!curr.rightKey.isEmpty()) {
-    drawVNCharacter(curr.rightKey, GAME_W - sideMargin - charMaxW, charBottomY - charMaxH, charMaxW, charMaxH, rightSpeaking || curr.leftKey.isEmpty());
+    drawVNCharacter(curr.rightKey, GAME_W - sideMargin - charMaxW, charBottomY - charMaxH, charMaxW, charMaxH,
+                    rightLit || curr.leftKey.isEmpty());
   }
 
   // 3. 頂部章節標題條 + 右上角「跳過劇情」按鈕
