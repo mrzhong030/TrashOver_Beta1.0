@@ -501,6 +501,7 @@ void handleBattleMousePressed() {
     }
     return;
   } else if (battleState == BattleState.ENEMY_MSG) {
+    playSFX(SFX_CLICK);
     if (playerHP <= 0) {
       gameState = 4;
       currentEventTitle = "你被垃圾淹沒了...";
@@ -521,11 +522,14 @@ void handleBattleMousePressed() {
     float btnY = boxY + boxH - 125;
 
     if (overBtn(startBtnX, btnY, btnW, btnH)) {
+      playSFX(SFX_CLICK);
       battleState = BattleState.SKILL_SELECT;
     } else if (overBtn(startBtnX + btnW + gap, btnY, btnW, btnH)) {
+      playSFX(SFX_CLICK);
       itemPage = 0;
       battleState = BattleState.ITEM_SELECT;
     } else if (overBtn(startBtnX + (btnW + gap) * 2, btnY, btnW, btnH)) {
+      playSFX(SFX_CLICK);
       int recovered = min(maxEnergy - playerEnergy, 15);
       playerEnergy += recovered;
       currentDialogue = "* 你仔細觀察了「" + enemyName + "」（剩餘 HP " + enemyHP + "/" + enemyMaxHP + "）！\n* 趁機調整呼吸，回復了 " + recovered + " 點能量！";
@@ -535,6 +539,7 @@ void handleBattleMousePressed() {
 
   if (battleState == BattleState.SKILL_SELECT) {
     if (overBtn(boxX + boxW - 260, boxY + boxH - 105, 210, 72)) {
+      playSFX(SFX_CLICK);
       battleState = BattleState.MENU;
       return;
     }
@@ -553,6 +558,7 @@ void handleBattleMousePressed() {
 
   if (battleState == BattleState.ITEM_SELECT) {
     if (overBtn(boxX + boxW - 260, boxY + boxH - 105, 210, 72)) {
+      playSFX(SFX_CLICK);
       battleState = BattleState.MENU;
       return;
     }
@@ -560,8 +566,8 @@ void handleBattleMousePressed() {
     itemPage = constrain(itemPage, 0, maxPage);
 
     float py = boxY + boxH - 105;
-    if (itemPage > 0 && overBtn(boxX + 60, py, 210, 72)) { itemPage--; return; }
-    if (itemPage < maxPage && overBtn(boxX + 390, py, 210, 72)) { itemPage++; return; }
+    if (itemPage > 0 && overBtn(boxX + 60, py, 210, 72)) { itemPage--; playSFX(SFX_CLICK); return; }
+    if (itemPage < maxPage && overBtn(boxX + 390, py, 210, 72)) { itemPage++; playSFX(SFX_CLICK); return; }
 
     int start = itemPage * ITEMS_PER_PAGE;
     int end = min(playerInventory.size(), start + ITEMS_PER_PAGE);
@@ -581,6 +587,7 @@ void handleBattleMousePressed() {
 
 void executePlayerSkill(int skillIdx) {
   if (skillIdx == 1 && playerEnergy < VACUUM_ENERGY_COST) {
+    playSFX(SFX_ERROR);
     currentDialogue = "* 能量不足（需要 " + VACUUM_ENERGY_COST + " 點能量），無法啟動狂暴吸塵器！\n* 請先使用普攻或道具回復能量。";
     battleState = BattleState.MENU;
     return;
@@ -607,6 +614,8 @@ void executePlayerSkill(int skillIdx) {
     spawnDamagePopup(baseEnemyX + cardW / 2, stageY + 60, dmg, color(255, 110, 60));
   }
 
+  playSFX(skillIdx == 0 ? SFX_ATTACK : SFX_SKILL);
+
   // 觸發玩家衝撞敵人 + 敵人受擊震動
   triggerAttackAnim(1);
   enemyShakeTimer = 18;
@@ -629,6 +638,8 @@ void executePlayerSkill(int skillIdx) {
 void useItem(int itemIdx) {
   if (itemIdx < 0 || itemIdx >= playerInventory.size()) return;
   Item it = playerInventory.get(itemIdx);
+  int previousHP = playerHP;
+  playSFX(SFX_ITEM);
 
   float cardW = 280;
   float cardH = 310;
@@ -641,6 +652,7 @@ void useItem(int itemIdx) {
   if (it.type.equals("dev_sword")) {
     godMode = true;
     playerHP = maxHP;
+    playHealSFX(previousHP);
     playerEnergy = maxEnergy;
     int overkill = enemyHP;
     enemyHP = 0;
@@ -658,6 +670,7 @@ void useItem(int itemIdx) {
 
   if (it.type.equals("heal")) {
     playerHP = min(maxHP, playerHP + it.value);
+    playHealSFX(previousHP);
     currentDialogue = "* 你使用了「" + it.name + "」！\n* 恢復了 " + it.value + " 點 HP（並回復 15 點能量）！";
     spawnHealPlusEffects(playerCenterX, playerCenterY, cardW, cardH, color(75, 235, 115));
   } else if (it.type.equals("energy")) {
@@ -704,6 +717,7 @@ void executeEnemyTurn() {
     spawnDamagePopup(basePlayerX + cardW / 2, stageY + 60, 0, color(255, 215, 0));
     currentDialogue = "* 「" + enemyName + "」發動攻擊，但被【開發者無敵護盾】完全彈開（0 傷害）！";
     battleState = BattleState.ENEMY_MSG;
+    playSFX(SFX_CLICK);
     return;
   }
 
@@ -713,6 +727,7 @@ void executeEnemyTurn() {
   int enemyDmg = max(2, (int)random(baseDmg * 0.8, baseDmg * 1.15));
 
   playerHP = max(0, playerHP - enemyDmg);
+  playSFX(SFX_HIT);
   spawnDamagePopup(basePlayerX + cardW / 2, stageY + 60, enemyDmg, color(255, 75, 75));
   currentDialogue = "* 「" + enemyName + "」發動反擊！\n* 造成了 " + enemyDmg + " 點衛生精神傷害！";
   if (playerHP <= 0) {
@@ -728,7 +743,9 @@ void handleBossDefeat() {
 
   int healAfterWin = 15;
   int energyAfterWin = 20;
+  int previousHP = playerHP;
   playerHP = min(maxHP, playerHP + healAfterWin);
+  playSFX(playerHP > previousHP ? SFX_HEAL : SFX_CLICK);
   playerEnergy = min(maxEnergy, playerEnergy + energyAfterWin);
 
   statusLog = "清理了 " + enemyName + "！獲得 $" + reward + "，並回復 " + healAfterWin + " HP / " + energyAfterWin + " 能量";

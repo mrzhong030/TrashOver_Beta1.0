@@ -321,8 +321,10 @@ void enterNode(Node n) {
     JSONObject story = getMainStory("story_" + currentFloor);
     startVisualNovel(story, false);
     // 劇情節點作為關前大補給：永久提升最大 HP +25，並回滿 HP 與能量
+    int previousHP = playerHP;
     maxHP += 25;
     playerHP = maxHP;
+    playHealSFX(previousHP);
     playerEnergy = maxEnergy;
   } else if (n.type.equals("SHOP")) {
     gameState = 3;
@@ -404,6 +406,7 @@ void handleMapMouseReleased() {
     float worldMouseX = vMouseX - mapScrollX;
     for (Node target : currentNode.next) {
       if (dist(worldMouseX, vMouseY, target.x, target.y) < 48) {
+        playSFX(SFX_CLICK);
         enterNode(target);
         break;
       }

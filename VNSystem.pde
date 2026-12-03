@@ -197,7 +197,8 @@ void drawVNChoicesOverlay() {
 void handleVNMousePressed() {
   // 1. 右上角「跳過演出」按鈕：直接跳到最後一句並顯示選項
   if (overBtn(GAME_W - 240, 105, 200, 54)) {
-    if (vnScript.size() > 0) {
+    if (vnScript.size() > 0 && (vnIndex < vnScript.size() - 1 || vnCharProgress < vnScript.get(vnIndex).text.length())) {
+      playSFX(SFX_CLICK);
       vnIndex = vnScript.size() - 1;
       vnCharProgress = vnScript.get(vnIndex).text.length();
     }
@@ -215,12 +216,14 @@ void handleVNMousePressed() {
 
   // 2. 若文字還沒跑完，點擊立刻補滿整句
   if (!textFinished) {
+    playSFX(SFX_CLICK);
     vnCharProgress = curr.text.length();
     return;
   }
 
   // 3. 若不是最後一句，點擊進入下一句對話
   if (!isLastLine) {
+    playSFX(SFX_CLICK);
     vnIndex++;
     vnCharProgress = 0;
     return;
@@ -252,6 +255,7 @@ void handleVNMousePressed() {
 }
 
 void finishVisualNovel(String resultMsg) {
+  playSFX(SFX_CLICK);
   statusLog = resultMsg;
   vnChoices = null;
 
