@@ -309,6 +309,19 @@ void drawImageCachedCenter(PImage img, float cx, float cy, float w, float h) {
   popMatrix();
 }
 
+// 取得商店商品圖：data/<imageKey>.png；沒有專屬圖時退回 shop_item_default.png，再沒有就回傳 null（畫佔位方塊）
+// 每張圖只在第一次用到時載入一次，之後從快取拿
+HashMap<String, PImage> shopItemImageCache = new HashMap<String, PImage>();
+
+PImage getShopItemImage(String imageKey) {
+  if (imageKey == null || imageKey.isEmpty()) return get("shop_item_default");
+  if (!shopItemImageCache.containsKey(imageKey)) {
+    shopItemImageCache.put(imageKey, loadImageSafe(imageKey + ".png"));
+  }
+  PImage img = shopItemImageCache.get(imageKey);
+  return img != null ? img : get("shop_item_default");
+}
+
 // 根據敵人類型取得對應立繪圖片
 PImage getEnemyImage(String enemyName) {
   // BOSS 節點依「樓層」挑圖，不依名字比對，文本組改 BOSS 名稱也不會失效
