@@ -85,6 +85,8 @@ void draw() {
     drawMap();
   } else if (gameState == 5) {
     drawVisualNovelUI(); // 獨立視覺小說全畫面 UI
+  } else if (gameState == 1 || gameState == 3) {
+    drawRoomPopup(); // 戰鬥、商店是全畫面介面，會完全蓋住地圖，所以不再先畫地圖（大幅減少卡頓）
   } else {
     drawMap();
     fill(0, 0, 0, 150);

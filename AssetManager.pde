@@ -227,33 +227,65 @@ PImage getPlayerAttackFrame() {
 }
 
 // 繪製場景背景（範圍：狀態列以下的整個畫面）
-// 有圖：等比例填滿並置中裁切，再蓋上 dimAlpha 的半透明黑；沒圖：塗 fallback 純色（維持原本樣子）
+// 有圖：等比例填滿並置中裁切，並依 dimAlpha 變暗；沒圖：塗 fallback 純色（維持原本樣子）
 void drawSceneBackground(PImage img, color fallback, int dimAlpha) {
   float x = 0, y = 80, w = GAME_W, h = GAME_H - 80;
-  pushStyle();
-  noStroke();
   if (img == null) {
+    pushStyle();
+    noStroke();
     fill(fallback);
     rect(x, y, w, h);
+    popStyle();
   } else {
-    drawImageCover(img, x, y, w, h);
-    if (dimAlpha > 0) {
-      fill(0, dimAlpha);
-      rect(x, y, w, h);
-    }
+    drawImageCover(img, x, y, w, h, dimAlpha);
   }
-  popStyle();
 }
 
 // 等比例放大到蓋滿 (x, y, w, h)，超出的部分從中間裁掉，圖不會被拉伸
-void drawImageCover(PImage img, float x, float y, float w, float h) {
-  float s = max(w / img.width, h / img.height);
-  float srcW = w / s;
-  float srcH = h / s;
-  int sx = round((img.width - srcW) / 2);
-  int sy = round((img.height - srcH) / 2);
+// 效能：整個畫面有 uiScale 縮放，若每幀直接畫大圖，等於每幀都在縮放一張 1920×1000 的圖，非常慢。
+// 所以第一次畫時先依「螢幕上的實際像素大小」縮放好、並把變暗效果直接做進圖裡存起來，
+// 之後每幀 1:1 直接貼上；視窗大小改變時才重算。
+HashMap<PImage, PImage> bgScaledCache = new HashMap<PImage, PImage>();
+
+void drawImageCover(PImage img, float x, float y, float w, float h, int dimAlpha) {
+  int pw = max(1, round(w * uiScale));
+  int ph = max(1, round(h * uiScale));
+  PImage cached = bgScaledCache.get(img);
+  if (cached == null || cached.width != pw || cached.height != ph) {
+    cached = makeCoverImage(img, pw, ph, dimAlpha);
+    bgScaledCache.put(img, cached);
+  }
+  pushMatrix();
+  scale(1.0 / uiScale);   // 抵銷整體縮放，讓預先縮好的圖以原尺寸貼上
+  pushStyle();
   imageMode(CORNER);
-  image(img, x, y, w, h, sx, sy, sx + round(srcW), sy + round(srcH));
+  noTint();
+  image(cached, round(x * uiScale), round(y * uiScale));
+  popStyle();
+  popMatrix();
+}
+
+// 裁切 + 縮放成剛好 pw×ph 的背景圖，並套用變暗（只在第一次或視窗大小改變時執行）
+PImage makeCoverImage(PImage img, int pw, int ph, int dimAlpha) {
+  float s = max((float)pw / img.width, (float)ph / img.height);
+  int srcW = min(img.width, round(pw / s));
+  int srcH = min(img.height, round(ph / s));
+  int sx = (img.width - srcW) / 2;
+  int sy = (img.height - srcH) / 2;
+  PImage out = img.get(sx, sy, srcW, srcH);
+  out.resize(pw, ph);
+  float keep = 1.0 - constrain(dimAlpha, 0, 255) / 255.0;   // 等同蓋一層 dimAlpha 的半透明黑
+  out.loadPixels();
+  for (int i = 0; i < out.pixels.length; i++) {
+    int c = out.pixels[i];
+    int r = round(((c >> 16) & 0xFF) * keep);
+    int g = round(((c >> 8) & 0xFF) * keep);
+    int b = round((c & 0xFF) * keep);
+    out.pixels[i] = 0xFF000000 | (r << 16) | (g << 8) | b;
+  }
+  out.updatePixels();
+  out.format = RGB;       // 背景不需要透明度，用 RGB 格式貼圖更快
+  return out;
 }
 
 // 根據敵人類型取得對應立繪圖片
