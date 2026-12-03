@@ -9,6 +9,7 @@ class ShopItem {
   String itemId;
   int value;
   int price;
+  String imageKey = "";   // 商品圖檔名（不含 .png），例如 "item_coffee" → data/item_coffee.png
   boolean isSoldOut = false;
 
   ShopItem(String name, String desc, String category, String itemId, int value, int price) {
@@ -18,6 +19,11 @@ class ShopItem {
     this.itemId = itemId;
     this.value = value;
     this.price = price;
+  }
+
+  ShopItem(String name, String desc, String category, String itemId, int value, int price, String imageKey) {
+    this(name, desc, category, itemId, value, price);
+    this.imageKey = imageKey;
   }
 }
 
@@ -35,21 +41,21 @@ void generateShopItems() {
   shopItems.clear();
 
   ArrayList<ShopItem> pool = new ArrayList<ShopItem>();
-  pool.add(new ShopItem("濃縮酒精噴霧", "立即恢復 50 HP", "HEAL", "", 50, 10));
-  pool.add(new ShopItem("冰鎮手搖飲", "立即恢復 80 HP", "HEAL", "", 80, 16));
-  pool.add(new ShopItem("超商冰美式", "立即恢復 60 能量", "ENERGY", "", 60, 10));
-  pool.add(new ShopItem("特濃提神機能飲", "立即回滿 120 能量", "ENERGY", "", 120, 15));
-  pool.add(new ShopItem("加厚橡膠手套", "最大 HP 永久 +25", "MAX_HP", "", 25, 20));
-  pool.add(new ShopItem("大容量行動電源", "最大能量永久 +30", "MAX_ENERGY", "", 30, 18));
-  pool.add(new ShopItem("酒精濕紙巾", "戰鬥道具：恢復 40 HP", "ITEM", "酒精濕紙巾", 40, 10));
-  pool.add(new ShopItem("罐裝黑咖啡", "戰鬥道具：恢復 60 能量", "ITEM", "罐裝黑咖啡", 60, 10));
-  pool.add(new ShopItem("強力殺蟲劑", "戰鬥道具：造成 50 傷害", "ITEM", "強力殺蟲劑", 50, 12));
-  pool.add(new ShopItem("超商能量飲料", "戰鬥道具：攻擊 +15", "ITEM", "能量飲料", 15, 14));
+  pool.add(new ShopItem("濃縮酒精噴霧", "立即恢復 50 HP", "HEAL", "", 50, 10, "item_alcohol_spray"));
+  pool.add(new ShopItem("冰鎮手搖飲", "立即恢復 80 HP", "HEAL", "", 80, 16, "item_bubble_tea"));
+  pool.add(new ShopItem("超商冰美式", "立即恢復 60 能量", "ENERGY", "", 60, 10, "item_iced_americano"));
+  pool.add(new ShopItem("特濃提神機能飲", "立即回滿 120 能量", "ENERGY", "", 120, 15, "item_energy_tonic"));
+  pool.add(new ShopItem("加厚橡膠手套", "最大 HP 永久 +25", "MAX_HP", "", 25, 20, "item_rubber_gloves"));
+  pool.add(new ShopItem("大容量行動電源", "最大能量永久 +30", "MAX_ENERGY", "", 30, 18, "item_power_bank"));
+  pool.add(new ShopItem("酒精濕紙巾", "戰鬥道具：恢復 40 HP", "ITEM", "酒精濕紙巾", 40, 10, "item_wet_wipe"));
+  pool.add(new ShopItem("罐裝黑咖啡", "戰鬥道具：恢復 60 能量", "ITEM", "罐裝黑咖啡", 60, 10, "item_coffee"));
+  pool.add(new ShopItem("強力殺蟲劑", "戰鬥道具：造成 50 傷害", "ITEM", "強力殺蟲劑", 50, 12, "item_insecticide"));
+  pool.add(new ShopItem("超商能量飲料", "戰鬥道具：攻擊 +15", "ITEM", "能量飲料", 15, 14, "item_energy_drink"));
 
   int count = randInt(6, 8);
   for (int i = 0; i < count; i++) {
     ShopItem t = pool.get(int(random(pool.size())));
-    shopItems.add(new ShopItem(t.name, t.desc, t.category, t.itemId, t.value, t.price));
+    shopItems.add(new ShopItem(t.name, t.desc, t.category, t.itemId, t.value, t.price, t.imageKey));
   }
 }
 
@@ -138,9 +144,14 @@ void drawShopUI() {
       float iconSize = 115;
       float iconX = cx + (cardW - iconSize) / 2;
       float iconY = cy + 26;
-      PImage itemImg = get("shop_item_default");
+      PImage itemImg = getShopItemImage(item.imageKey);   // 專屬圖 → shop_item_default.png → null
       if (itemImg != null) {
-        image(itemImg, iconX, iconY, iconSize, iconSize);
+        drawImageCachedCenter(itemImg, iconX + iconSize / 2, iconY + iconSize / 2, iconSize, iconSize);
+        if (item.isSoldOut) {   // 售完：商品圖跟卡片一起變暗
+          noStroke();
+          fill(30, 32, 38, 170);
+          rect(iconX, iconY, iconSize, iconSize);
+        }
       } else {
         drawPlaceholder("ITEM", iconX, iconY, iconSize, iconSize);
       }
