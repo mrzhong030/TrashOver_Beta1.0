@@ -111,7 +111,7 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
       }
     } else if (key.equals("標題") || key.equalsIgnoreCase("TITLE")) {
       currObj.setString("title", val);
-} else if (key.equals("內文") || key.equals("描述") || key.equalsIgnoreCase("DESC")) {
+    } else if (key.equals("內文") || key.equals("描述") || key.equalsIgnoreCase("DESC")) {
       // 支援 \n 換行符號，若有多行內文則自動換行串接
       val = val.replace("\\n", "\n");
       String prevDesc = currObj.getString("description");
@@ -126,6 +126,7 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
       dObj.setString("bg", parts.length > 2 ? parts[2].trim() : "bg_vn_dorm_hall.png");
       dObj.setString("left", parts.length > 3 ? parts[3].trim() : "");
       dObj.setString("right", parts.length > 4 ? parts[4].trim() : "");
+      dObj.setString("focus", parts.length > 5 ? parts[5].trim().toUpperCase() : "");
       dArr.append(dObj);
       currObj.setJSONArray("dialogues", dArr);
     } else if (key.equals("選項") || key.equalsIgnoreCase("CHOICE")) {
