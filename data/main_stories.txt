@@ -1,26 +1,27 @@
 // ==========================================
 // 視覺小說劇情檔：data/main_stories.txt
 // 樓層：0 代表遊戲剛開始的「序章」；1~5 代表各層主線
-// 對話格式：對話：說話者 | 台詞內容 | 背景檔名(選填) | 左側立繪(選填) | 右側立繪(選填)
+// 對話格式：對話：說話者 | 台詞內容 | 背景檔名(選填) | 左側立繪(選填) | 右側立繪(選填) | 高亮(選填)
+// 高亮欄位：L = 只亮左邊、R = 只亮右邊、B = 兩邊都亮、留空 = 兩邊都亮
 // ==========================================
 
 樓層：0
 標題：序章：失控的男一舍衛生防線黑龜
-對話：旁白 | 學期末的深夜，這棟歷史悠久的大學宿舍正醞釀著一場前所未有的生態浩劫。 | bg_vn_dorm_hall.png | |
-對話：宿管阿姨 | 同學！大事不好了！五樓的「宿舍神人」已經整整三個月沒倒垃圾，整棟樓的垃圾全都變異成怪物了！ | bg_vn_dorm_hall.png | vn_player_normal.png | vn_auntie_normal.png
-對話：主角（你） | 難怪剛剛走進一樓大廳，連塑膠袋都會主動朝我撲過來…… | bg_vn_dorm_hall.png | vn_player_normal.png | vn_auntie_normal.png
-對話：宿管阿姨 | 宿管室的專業清潔隊全軍覆沒了，現在只能靠你手上的掃把與吸塵器，一路往上打通整棟宿舍！ | bg_vn_dorm_hall.png | vn_player_normal.png | vn_auntie_normal.png
-選項：???把，展開宿舍淨化作戰！ | 序章結束，正式踏入第一層走廊！ | 0 | +20 | +20
+對話：旁白 | 學期末的深夜，這棟歷史悠久的大學宿舍正醞釀著一場前所未有的生態浩劫。 | bg_vn_dorm_hall.png | | | 
+對話：宿管阿姨 | 同學！大事不好了！五樓的「宿舍神人」已經整整三個月沒倒垃圾，整棟樓的垃圾全都變異成怪物了！ | bg_vn_dorm_hall.png | vn_player_normal.png | vn_auntie_normal.png | R
+對話：主角（你） | 難怪剛剛走進一樓大廳，連塑膠袋都會主動朝我撲過來…… | bg_vn_dorm_hall.png | vn_player_normal.png | vn_auntie_normal.png | L
+對話：宿管阿姨 | 宿管室的專業清潔隊全軍覆沒了，現在只能靠你手上的掃把與吸塵器，一路往上打通整棟宿舍！ | bg_vn_dorm_hall.png | vn_player_normal.png | vn_auntie_normal.png | R
+選項：好吧，展開宿舍淨化作戰！ | 序章結束，正式踏入第一層走廊！ | 0 | +20 | +20
 ---
 樓層：1
 標題：第一章：一樓大廳的塑膠袋風暴
-對話：旁白 | 剛踏進一樓走廊，陣陣外送塑膠袋與手搖飲杯蓋如落葉般捲過腳邊。 | bg_vn_dorm_hall.png | vn_player_normal.png |
-對話：主角（你） | 空氣中的油煙味濃得化不開……看來第一層的守關怪物就在前方不遠處了。 | bg_vn_dorm_hall.png | vn_player_normal.png |
+對話：旁白 | 剛踏進一樓走廊，陣陣外送塑膠袋與手搖飲杯蓋如落葉般捲過腳邊。 | bg_vn_dorm_hall.png | vn_player_normal.png | | 
+對話：主角（你） | 空氣中的油煙味濃得化不開……看來第一層的守關怪物就在前方不遠處了。 | bg_vn_dorm_hall.png | vn_player_normal.png | | L
 選項：握緊掃把，正式展開大掃除！ | 你深吸一口氣，準備迎接第一層的守關髒亂源！ | 0 | +20 | +10
 ---
 ID：story_ending
 標題：最終章：宿舍和平降臨
-對話：旁白 | 隨著「傳說中的宿舍神人」倒下，整棟宿舍的異樣氣息終於煙消雲散。 | bg_vn_dorm_hall.png | |
-對話：主角（你） | 呼……總算把五層樓全都清理乾淨了！ | bg_vn_dorm_hall.png | vn_player_normal.png |
+對話：旁白 | 隨著「傳說中的宿舍神人」倒下，整棟宿舍的異樣氣息終於煙消雲散。 | bg_vn_dorm_hall.png | | | 
+對話：主角（你） | 呼……總算把五層樓全都清理乾淨了！ | bg_vn_dorm_hall.png | vn_player_normal.png | | L
 選項：迎接晨光與通關結算 | 宿舍恢復了久違的潔淨與和平！ | 0 | 0 | 0
 ---

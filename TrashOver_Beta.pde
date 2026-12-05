@@ -1,4 +1,4 @@
-// 遊戲狀態：0=地圖探索, 1=戰鬥中, 2=事件/劇情, 3=商店, 4=勝利/失敗
+// 遊戲狀態：0=地圖探索, 1=戰鬥中, 2=事件/劇情, 3=商店, 4=勝利/失敗, 5=視覺小說
 int gameState = 0;
 
 // 固定 16:9 標準邏輯解析度
@@ -38,15 +38,31 @@ String enemyName = "";
 int enemyHP = 0;
 int enemyMaxHP = 0;
 
+// 繪圖模式
+// true  = P2D：用顯示卡繪圖，預設全螢幕（按 ESC 離開遊戲）。效能最好。
+// false = JAVA2D：原本的 CPU 繪圖，視窗最大化、可調整大小。某台電腦 P2D 無法執行（黑畫面、當掉）時改成 false。
+final boolean USE_P2D = true;
+
+void settings() {
+  if (USE_P2D) {
+    fullScreen(P2D);   // P2D 在 Windows 上執行中改變視窗大小容易出現 GLException，所以一開始就全螢幕、不再改變大小
+    smooth(4);         // 反鋸齒等級提高（預設 2），文字與圖形邊緣更平滑
+  } else {
+    size(1280, 720);
+  }
+}
+
 void setup() {
-  size(1280, 720);
-  surface.setResizable(true);
   surface.setTitle("TrashOver");
+  if (!USE_P2D) {
+    // JAVA2D：開啟後自動最大化，並允許拖曳調整視窗大小（這段寫法只適用 JAVA2D）
+    surface.setResizable(true);
+    java.awt.Frame frame = ((processing.awt.PSurfaceAWT.SmoothCanvas) surface.getNative()).getFrame();
+    frame.setExtendedState(java.awt.Frame.MAXIMIZED_BOTH);
+  }
 
-  java.awt.Frame frame = ((processing.awt.PSurfaceAWT.SmoothCanvas) surface.getNative()).getFrame();
-  frame.setExtendedState(java.awt.Frame.MAXIMIZED_BOTH);
-
-  textFont(createFont("Microsoft JhengHei", 22));
+  // P2D 會以字型「建立時的大小」為底圖再縮放，小字型畫大字會糊，所以 P2D 用 48 號建立（程式中最大字為 44 號）
+  textFont(createFont("Microsoft JhengHei", USE_P2D ? 48 : 22));
   initAudioSystem();
   loadAll();
   loadStoryData();
@@ -66,7 +82,7 @@ void updateViewportTransform() {
 
 void draw() {
   updateViewportTransform();
-  syncCombatBGMState();
+  syncBGMState();
 
   // 外部邊框底色（與頂部狀態列同色系）
   background(24, 26, 32);
@@ -85,6 +101,8 @@ void draw() {
     drawMap();
   } else if (gameState == 5) {
     drawVisualNovelUI(); // 獨立視覺小說全畫面 UI
+  } else if (gameState == 1 || gameState == 3) {
+    drawRoomPopup(); // 戰鬥、商店是全畫面介面，會完全蓋住地圖，所以不再先畫地圖（大幅減少卡頓）
   } else {
     drawMap();
     fill(0, 0, 0, 150);

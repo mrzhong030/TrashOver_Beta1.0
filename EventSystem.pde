@@ -111,7 +111,7 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
       }
     } else if (key.equals("標題") || key.equalsIgnoreCase("TITLE")) {
       currObj.setString("title", val);
-} else if (key.equals("內文") || key.equals("描述") || key.equalsIgnoreCase("DESC")) {
+    } else if (key.equals("內文") || key.equals("描述") || key.equalsIgnoreCase("DESC")) {
       // 支援 \n 換行符號，若有多行內文則自動換行串接
       val = val.replace("\\n", "\n");
       String prevDesc = currObj.getString("description");
@@ -126,6 +126,7 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
       dObj.setString("bg", parts.length > 2 ? parts[2].trim() : "bg_vn_dorm_hall.png");
       dObj.setString("left", parts.length > 3 ? parts[3].trim() : "");
       dObj.setString("right", parts.length > 4 ? parts[4].trim() : "");
+      dObj.setString("focus", parts.length > 5 ? normalizeVNFocus(parts[5]) : "N");
       dArr.append(dObj);
       currObj.setJSONArray("dialogues", dArr);
     } else if (key.equals("選項") || key.equalsIgnoreCase("CHOICE")) {
@@ -161,6 +162,15 @@ int parseSafeInt(String s) {
   } catch (Exception e) {
     return 0;
   }
+}
+
+String normalizeVNFocus(String raw) {
+  if (raw == null) return "N";
+  String f = raw.trim().toUpperCase();
+  if (f.equals("LEFT")  || f.equals("L") || f.equals("左")) return "L";
+  if (f.equals("RIGHT") || f.equals("R") || f.equals("右")) return "R";
+  if (f.equals("BOTH")  || f.equals("B") || f.equals("雙") || f.equals("双")) return "B";
+  return "N"; // NONE / N / 無 / 空白 / 其他
 }
 
 JSONObject createFallbackChoice() {
@@ -302,7 +312,9 @@ void applyChoice(JSONObject choice) {
   int moneyChange = choice.getInt("money_change");
   int energyChange = choice.isNull("energy_change") ? 0 : choice.getInt("energy_change");
 
+  int previousHP = playerHP;
   playerHP = constrain(playerHP + hpChange, 0, maxHP);
+  playHealSFX(previousHP);
   playerEnergy = constrain(playerEnergy + energyChange, 0, maxEnergy);
   money += moneyChange;
 
