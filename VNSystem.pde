@@ -124,9 +124,29 @@ void processLeadingAudioCommands() {
       vnIndex++;
       vnCharProgress = 0;
     } else {
-      break; // 若最後一行就是音訊指令，停在最後一行並準備顯示選項
+      break;
     }
   }
+}
+
+// 判斷目前 vnIndex 之後是否已無任何實際對話（即使後面還有音樂／音效指令也視為已到最後一句）
+boolean isAtLastDialogue() {
+  for (int i = vnIndex + 1; i < vnScript.size(); i++) {
+    if ("DIALOGUE".equals(vnScript.get(i).cmdType)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// 找到最後一句實際對話的索引位置（供「跳過演出」精準跳轉）
+int getLastDialogueIndex() {
+  for (int i = vnScript.size() - 1; i >= 0; i--) {
+    if ("DIALOGUE".equals(vnScript.get(i).cmdType)) {
+      return i;
+    }
+  }
+  return max(0, vnScript.size() - 1);
 }
 
 // 找到畫面顯示用的最近一句對話（避免最後一行為音訊指令時畫面背景消失）
@@ -220,18 +240,18 @@ void drawVisualNovelUI() {
   textLeading(44);
   text(visibleText, boxX + 55, boxY + 48, boxW - 110, boxH - 95);
 
-  // 5. 判斷是否為最後一句對話
-  boolean isLastLine = (vnIndex >= vnScript.size() - 1);
+  // 5. 判斷是否為最後一句實際對話
+  boolean isLastDialogue = isAtLastDialogue();
   boolean textFinished = (int(vnCharProgress) >= curr.text.length());
 
-  if (isLastLine && textFinished) {
+  if (isLastDialogue && textFinished) {
     drawVNChoicesOverlay();
   } else {
     if ((frameCount / 20) % 2 == 0) {
       fill(130, 210, 255);
       textAlign(RIGHT, BOTTOM);
       textSize(23);
-      text(textFinished ? "▼ 點擊畫面繼續對話 (" + (vnIndex + 1) + "/" + vnScript.size() + ")" : "▼ 點擊顯示完整台詞", boxX + boxW - 45, boxY + boxH - 28);
+      text(textFinished ? "▼ 點擊畫面繼續對話" : "▼ 點擊顯示完整台詞", boxX + boxW - 45, boxY + boxH - 28);
     }
   }
 }
@@ -261,14 +281,14 @@ void drawVNChoicesOverlay() {
 }
 
 void handleVNMousePressed() {
-  // 1. 右上角「跳過演出」按鈕：直接跳到最後一句並顯示選項
+  // 1. 右上角「跳過演出」按鈕：直接跳到最後一句實際對話並顯示選項
   if (overBtn(GAME_W - 240, 105, 200, 54)) {
     if (vnScript.size() > 0) {
-      VNLine displayLine = getDisplayVNLine();
-      if (vnIndex < vnScript.size() - 1 || vnCharProgress < displayLine.text.length()) {
+      int lastDialogueIdx = getLastDialogueIndex();
+      VNLine lastDisplay = vnScript.get(lastDialogueIdx);
+      if (vnIndex < lastDialogueIdx || vnCharProgress < lastDisplay.text.length()) {
         playSFX(SFX_CLICK);
-        vnIndex = vnScript.size() - 1;
-        VNLine lastDisplay = getDisplayVNLine();
+        vnIndex = lastDialogueIdx;
         vnCharProgress = lastDisplay.text.length();
       }
     }
@@ -281,7 +301,7 @@ void handleVNMousePressed() {
   }
 
   VNLine curr = getDisplayVNLine();
-  boolean isLastLine = (vnIndex >= vnScript.size() - 1);
+  boolean isLastDialogue = isAtLastDialogue();
   boolean textFinished = (int(vnCharProgress) >= curr.text.length());
 
   // 2. 若文字還沒跑完，點擊立刻補滿整句
@@ -291,8 +311,8 @@ void handleVNMousePressed() {
     return;
   }
 
-  // 3. 若不是最後一句，點擊進入下一句並執行沿途的音樂／音效指令
-  if (!isLastLine) {
+  // 3. 若不是最後一句實際對話，點擊進入下一句並執行沿途的音樂／音效指令
+  if (!isLastDialogue) {
     playSFX(SFX_CLICK);
     vnIndex++;
     vnCharProgress = 0;
@@ -300,7 +320,21 @@ void handleVNMousePressed() {
     return;
   }
 
-  // 4. 最後一句已播完，處理選項點擊
+  // 4. 最後一句實際對話已播完，執行尾端可能殘留的音效／音樂指令後處理選項點擊
+  while (vnIndex + 1 < vnScript.size()) {
+    vnIndex++;
+    VNLine tail = vnScript.get(vnIndex);
+    if ("AUDIO".equals(tail.cmdType)) {
+      executeScriptAudioCommand(
+        tail.audioKind,
+        tail.audioFile,
+        tail.audioAction,
+        tail.audioVolume,
+        tail.audioLoop
+      );
+    }
+  }
+
   if (vnChoices == null || vnChoices.size() == 0) {
     if (overBtn(GAME_W / 2 - 220, 380, 440, 82)) {
       finishVisualNovel("出發清理宿舍！");
