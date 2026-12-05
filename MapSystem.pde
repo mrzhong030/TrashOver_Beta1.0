@@ -378,6 +378,8 @@ void enterNode(Node n) {
     currentEventDesc = "第 " + currentFloor + " 層守關者：「" + enemyName + "」擋住了去路！";
   } else if (n.type.equals("EVENT")) {
     gameState = 2;
+    eventResultShown = false;
+    currentEventResultText = "";
     JSONObject evt = getRandomEvent();
     if (evt != null) {
       currentEventTitle = evt.getString("title");

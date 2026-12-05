@@ -34,6 +34,8 @@ int totalFloors = 5;
 String currentEventTitle = "";
 String currentEventDesc = "";
 JSONArray currentEventChoices = null;
+boolean eventResultShown = false;
+String currentEventResultText = "";
 String enemyName = "";
 int enemyHP = 0;
 int enemyMaxHP = 0;
@@ -161,7 +163,7 @@ void mousePressed() {
   } else if (gameState == 4) {
     handleEndingMousePressed();
   } else if (gameState == 5) {
-  handleVNMousePressed();
+    handleVNMousePressed();
   }
 }
 
@@ -187,6 +189,7 @@ void mouseWheel(MouseEvent event) {
     handleMapMouseWheel(event.getCount());
   }
 }
+
 void keyPressed() {
   if (key == CODED) return; // 忽略 Shift / Ctrl / 方向鍵等控制鍵
   handleBackpackKey();
