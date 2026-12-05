@@ -48,10 +48,14 @@ void generateFloorMap(int floor) {
   colIndex++;
 
   // 2. 探索區：奇數欄 2~3 個節點（分岔）、偶數欄 1~2 個節點（匯聚或平行）
+  // 特例：第 1 層第 1 欄固定為單一普通戰鬥格（教學關），再向後岔出多條路
   String[] types = {"BATTLE", "EVENT", "ELITE"};
   for (int e = 1; e <= exploreCols; e++) {
     ArrayList<Node> currCol = new ArrayList<Node>();
     int nodeCount = (e % 2 == 1) ? randInt(2, 3) : randInt(1, 2);
+    if (floor == 1 && e == 1) {
+      nodeCount = 1;
+    }
     float x = startX + colIndex * colSpacing;
 
     float[] ys;
@@ -64,7 +68,7 @@ void generateFloorMap(int floor) {
     }
 
     for (int i = 0; i < nodeCount; i++) {
-      String type = types[int(random(types.length))];
+      String type = (floor == 1 && e == 1) ? "BATTLE" : types[int(random(types.length))];
       Node n = new Node(nodeId++, x, ys[i], type);
       currCol.add(n);
       nodes.add(n);
