@@ -21,6 +21,17 @@ boolean bgmPlaying = false;
 float currentFade = 0;
 int lastAudioUpdate;
 
+// 劇本指令專用音軌快取與狀態
+HashMap<String, AudioTrack> scriptAudioCache = new HashMap<String, AudioTrack>();
+HashMap<String, Boolean> missingScriptAudioFiles = new HashMap<String, Boolean>();
+AudioTrack scriptBGMTrack = null;
+boolean scriptBGMLoop = true;
+boolean scriptBGMPaused = false;
+float scriptBGMVolumeScale = 1.0;
+
+AudioTrack activeScriptSFX = null;
+float scriptSFXVolumeScale = 1.0;
+
 final int BGM_CHANNEL = 0, SFX_CHANNEL = 1;
 final int NO_AUDIO_CHANNEL = -1;
 float[] audioVolume = {0.25, 0.50};
@@ -212,10 +223,120 @@ public class AudioCleanup {
   public void dispose() {
     for (AudioTrack track : bgmTracks) if (track != null) track.close();
     for (AudioTrack track : sfxTracks) if (track != null) track.close();
+    for (AudioTrack track : scriptAudioCache.values()) if (track != null) track.close();
   }
 }
 
+// 取得或熱載入劇本指定音檔（缺檔時靜音退回 null，只提示一次避免洗版）
+AudioTrack getOrLoadScriptTrack(String rawFilename) {
+  if (rawFilename == null || rawFilename.trim().isEmpty()) return null;
+  String filename = rawFilename.trim();
+  if (!filename.contains(".")) filename += ".wav";
+
+  if (scriptAudioCache.containsKey(filename)) {
+    return scriptAudioCache.get(filename);
+  }
+  if (missingScriptAudioFiles.containsKey(filename)) {
+    return null;
+  }
+
+  AudioTrack track = loadAudioTrack(filename, 0);
+  if (track != null) {
+    scriptAudioCache.put(filename, track);
+  } else {
+    missingScriptAudioFiles.put(filename, true);
+    println("AudioSystem: 劇本音檔缺失，已靜音防呆略過 -> " + filename);
+  }
+  return track;
+}
+
+// 執行劇本中的音樂／音效控制指令
+void executeScriptAudioCommand(String kind, String filename, String action, float volumeParam, boolean loop) {
+  boolean isStop = "STOP".equals(action);
+
+  if ("SFX".equals(kind)) {
+    if (isStop) {
+      if (activeScriptSFX != null) {
+        activeScriptSFX.stop();
+        activeScriptSFX = null;
+      }
+      return;
+    }
+
+    if (volumeParam >= 0) scriptSFXVolumeScale = volumeParam;
+    AudioTrack target = filename.isEmpty() ? activeScriptSFX : getOrLoadScriptTrack(filename);
+    if (target == null) return; // 缺檔靜音退回
+
+    float finalVol = audioVolume[SFX_CHANNEL] * scriptSFXVolumeScale;
+    if (finalVol <= 0) return;
+
+    try {
+      if (activeScriptSFX != null && activeScriptSFX != target) {
+        activeScriptSFX.stop();
+      }
+      activeScriptSFX = target;
+      target.stop();
+      target.rewind();
+      target.setVolume(finalVol);
+      target.start(loop);
+    } catch (LineUnavailableException | RuntimeException e) {
+      println("AudioSystem: 劇本音效播放失敗 " + target.filename + "（" + e + "）");
+    }
+    return;
+  }
+
+  // BGM 控制
+  if (volumeParam >= 0) {
+    scriptBGMVolumeScale = volumeParam;
+  }
+
+  if (isStop) {
+    scriptBGMPaused = true;
+    stopBGM();
+    return;
+  }
+
+  // START / PLAY
+  scriptBGMPaused = false;
+  scriptBGMLoop = loop;
+
+  if (!filename.isEmpty()) {
+    AudioTrack newTrack = getOrLoadScriptTrack(filename);
+    if (newTrack != null) {
+      if (activeBGM != null && activeBGM != newTrack) {
+        stopBGM();
+      }
+      scriptBGMTrack = newTrack;
+      activeBGM = newTrack;
+      activeBGM.rewind();
+      currentFade = 1.0;
+    }
+    // 若 newTrack == null（缺檔），保持靜音退回，不覆蓋或崩潰
+  }
+  applyBGMVolume();
+}
+
+// 離開視覺小說時清除劇本覆蓋的 BGM／音效狀態，恢復正常場景音樂
+void clearScriptCustomAudio() {
+  if (scriptBGMTrack != null && activeBGM == scriptBGMTrack) {
+    stopBGM();
+    activeBGM = null;
+  }
+  scriptBGMTrack = null;
+  scriptBGMPaused = false;
+  scriptBGMVolumeScale = 1.0;
+
+  if (activeScriptSFX != null) {
+    activeScriptSFX.stop();
+    activeScriptSFX = null;
+  }
+  scriptSFXVolumeScale = 1.0;
+}
+
 AudioTrack getSceneBGM() {
+  if (gameState == 5 && scriptBGMTrack != null) {
+    return scriptBGMTrack;
+  }
   // 狀態 5（視覺小說）與狀態 2（事件／劇情）共用同一首。
   int index = gameState == 5 ? 2 : gameState;
   return index >= 0 && index < bgmTracks.length ? bgmTracks[index] : null;
@@ -225,6 +346,12 @@ void syncBGMState() {
   int now = millis();
   float fadeChange = max(0, now - lastAudioUpdate) / (float)BGM_FADE_MS;
   lastAudioUpdate = now;
+
+  if (scriptBGMPaused) {
+    stopBGM();
+    return;
+  }
+
   AudioTrack desiredBGM = getSceneBGM();
 
   if (activeBGM != null && activeBGM != desiredBGM) {
@@ -248,21 +375,26 @@ void syncBGMState() {
 }
 
 void stopBGM() {
-  if (!bgmPlaying) return;
+  if (!bgmPlaying || activeBGM == null) {
+    bgmPlaying = false;
+    return;
+  }
   activeBGM.stop();
   bgmPlaying = false;
 }
 
 void applyBGMVolume() {
-  if (activeBGM == null) return;
-  if (audioVolume[BGM_CHANNEL] == 0) {
+  if (activeBGM == null || scriptBGMPaused) return;
+  float effectiveVol = audioVolume[BGM_CHANNEL] * scriptBGMVolumeScale;
+  if (effectiveVol <= 0) {
     stopBGM(); // 停止輸出，避免裝置最低增益仍有殘聲。
     return;
   }
   try {
-    activeBGM.setVolume(audioVolume[BGM_CHANNEL] * currentFade);
+    activeBGM.setVolume(effectiveVol * currentFade);
     if (!bgmPlaying) {
-      activeBGM.start(true);
+      boolean shouldLoop = (activeBGM == scriptBGMTrack) ? scriptBGMLoop : true;
+      activeBGM.start(shouldLoop);
       bgmPlaying = true;
     }
   } catch (LineUnavailableException | RuntimeException e) {
@@ -271,6 +403,7 @@ void applyBGMVolume() {
     for (int i = 0; i < bgmTracks.length; i++) {
       if (bgmTracks[i] == activeBGM) bgmTracks[i] = null;
     }
+    if (scriptBGMTrack == activeBGM) scriptBGMTrack = null;
     activeBGM = null;
     bgmPlaying = false;
     currentFade = 0;
@@ -306,6 +439,10 @@ void setAudioVolume(int channel, float volume) {
       if (track == null) continue;
       if (audioVolume[channel] == 0) track.stop();
       else track.setVolume(audioVolume[channel]);
+    }
+    if (activeScriptSFX != null) {
+      if (audioVolume[channel] == 0) activeScriptSFX.stop();
+      else activeScriptSFX.setVolume(audioVolume[channel] * scriptSFXVolumeScale);
     }
   }
 }

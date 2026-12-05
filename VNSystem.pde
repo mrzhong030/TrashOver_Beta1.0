@@ -1,19 +1,43 @@
 // ============================================
 // VNSystem.pde - 獨立視覺小說演出系統（序章 & 主線專用）
-// 支援：全螢幕背景、左右角色立繪、打字機逐字特效、點擊快轉與選項分支
+// 支援：全螢幕背景、左右角色立繪、打字機逐字特效、點擊快轉、選項分支與音樂音效指令
 // ============================================
 
 class VNLine {
+  String cmdType; // "DIALOGUE" 或 "AUDIO"
   String speaker, text, bgKey, leftKey, rightKey;
   String focus;
 
+  // 音樂／音效指令欄位
+  String audioKind;   // "BGM" 或 "SFX"
+  String audioFile;
+  String audioAction; // "START" 或 "STOP"
+  float audioVolume;  // -1 表示沿用目前音量
+  boolean audioLoop;
+
   VNLine(String speaker, String text, String bgKey, String leftKey, String rightKey, String focus) {
+    this.cmdType = "DIALOGUE";
     this.speaker = speaker;
     this.text = text;
     this.bgKey = bgKey;
     this.leftKey = leftKey;
     this.rightKey = rightKey;
     this.focus = focus;
+  }
+
+  VNLine(String audioKind, String audioFile, String audioAction, float audioVolume, boolean audioLoop) {
+    this.cmdType = "AUDIO";
+    this.audioKind = audioKind;
+    this.audioFile = audioFile;
+    this.audioAction = audioAction;
+    this.audioVolume = audioVolume;
+    this.audioLoop = audioLoop;
+    this.speaker = "";
+    this.text = "";
+    this.bgKey = "bg_vn_dorm_hall.png";
+    this.leftKey = "";
+    this.rightKey = "";
+    this.focus = "N";
   }
 }
 
@@ -31,6 +55,7 @@ void startVisualNovel(JSONObject storyObj, boolean isPrologue) {
 
 // 完整版（goToEnding = true 時，播完該段劇情會切到 gameState = 4 結局畫面）
 void startVisualNovel(JSONObject storyObj, boolean isPrologue, boolean goToEnding) {
+  clearScriptCustomAudio();
   vnScript.clear();
   vnIndex = 0;
   vnCharProgress = 0;
@@ -45,28 +70,74 @@ void startVisualNovel(JSONObject storyObj, boolean isPrologue, boolean goToEndin
       JSONArray dArr = storyObj.getJSONArray("dialogues");
       for (int i = 0; i < dArr.size(); i++) {
         JSONObject d = dArr.getJSONObject(i);
-        vnScript.add(new VNLine(
-          d.getString("speaker"),
-          d.getString("text"),
-          d.getString("bg"),
-          d.getString("left"),
-          d.getString("right"),
-          d.isNull("focus") ? "N" : normalizeVNFocus(d.getString("focus"))
-        ));
+        String cmdType = d.isNull("cmdType") ? "DIALOGUE" : d.getString("cmdType");
+        if (cmdType.equals("AUDIO")) {
+          vnScript.add(new VNLine(
+            d.getString("audioKind"),
+            d.getString("audioFile"),
+            d.getString("audioAction"),
+            d.getFloat("audioVolume"),
+            d.getBoolean("audioLoop")
+          ));
+        } else {
+          vnScript.add(new VNLine(
+            d.getString("speaker"),
+            d.getString("text"),
+            d.getString("bg"),
+            d.getString("left"),
+            d.getString("right"),
+            d.isNull("focus") ? "N" : normalizeVNFocus(d.getString("focus"))
+          ));
+        }
       }
     }
 
     if (vnScript.size() == 0) {
       String desc = storyObj.isNull("description") ? "劇情載入中..." : storyObj.getString("description");
-      vnScript.add(new VNLine("旁白", desc, "bg_vn_dorm_hall", "vn_player_normal", "","L"));
+      vnScript.add(new VNLine("旁白", desc, "bg_vn_dorm_hall", "vn_player_normal", "", "L"));
     }
   } else {
     vnTitle = isPrologue ? "序章宿舍淨化作戰" : "主線劇情";
-    vnScript.add(new VNLine("旁白", "（文本組尚未填寫此段劇情，點擊畫面繼續）", "bg_vn_dorm_hall", "vn_player_normal", "","L"));
+    vnScript.add(new VNLine("旁白", "（文本組尚未填寫此段劇情，點擊畫面繼續）", "bg_vn_dorm_hall", "vn_player_normal", "", "L"));
     vnChoices = null;
   }
 
   gameState = 5;
+  processLeadingAudioCommands();
+}
+
+// 遇到音樂／音效指令時立即執行並自動推進到下一句對話
+void processLeadingAudioCommands() {
+  while (vnIndex < vnScript.size()) {
+    VNLine line = vnScript.get(vnIndex);
+    if (!"AUDIO".equals(line.cmdType)) break;
+
+    executeScriptAudioCommand(
+      line.audioKind,
+      line.audioFile,
+      line.audioAction,
+      line.audioVolume,
+      line.audioLoop
+    );
+
+    if (vnIndex < vnScript.size() - 1) {
+      vnIndex++;
+      vnCharProgress = 0;
+    } else {
+      break; // 若最後一行就是音訊指令，停在最後一行並準備顯示選項
+    }
+  }
+}
+
+// 找到畫面顯示用的最近一句對話（避免最後一行為音訊指令時畫面背景消失）
+VNLine getDisplayVNLine() {
+  int idx = constrain(vnIndex, 0, vnScript.size() - 1);
+  for (int i = idx; i >= 0; i--) {
+    if ("DIALOGUE".equals(vnScript.get(i).cmdType)) {
+      return vnScript.get(i);
+    }
+  }
+  return vnScript.get(idx);
 }
 
 void drawVisualNovelUI() {
@@ -75,7 +146,7 @@ void drawVisualNovelUI() {
     return;
   }
 
-  VNLine curr = vnScript.get(constrain(vnIndex, 0, vnScript.size() - 1));
+  VNLine curr = getDisplayVNLine();
 
   // 1. 繪製全畫面背景（扣除頂部 80px 狀態列）
   PImage bgImg = getVNImageSafe(curr.bgKey);
@@ -118,7 +189,6 @@ void drawVisualNovelUI() {
   float boxW = GAME_W - 220;
   float boxH = 310;
 
-  // 半透明深藍黑漸層感對話框
   fill(14, 17, 26, 238);
   stroke(110, 175, 255);
   strokeWeight(4);
@@ -155,10 +225,8 @@ void drawVisualNovelUI() {
   boolean textFinished = (int(vnCharProgress) >= curr.text.length());
 
   if (isLastLine && textFinished) {
-    // 最後一句播完：在畫面中央偏上顯示劇情選項按鈕
     drawVNChoicesOverlay();
   } else {
-    // 提示點擊繼續
     if ((frameCount / 20) % 2 == 0) {
       fill(130, 210, 255);
       textAlign(RIGHT, BOTTOM);
@@ -169,7 +237,6 @@ void drawVisualNovelUI() {
 }
 
 void drawVNChoicesOverlay() {
-  // 微暗遮罩凸顯選項
   noStroke();
   fill(0, 110);
   rect(0, 80, GAME_W, 635);
@@ -196,10 +263,14 @@ void drawVNChoicesOverlay() {
 void handleVNMousePressed() {
   // 1. 右上角「跳過演出」按鈕：直接跳到最後一句並顯示選項
   if (overBtn(GAME_W - 240, 105, 200, 54)) {
-    if (vnScript.size() > 0 && (vnIndex < vnScript.size() - 1 || vnCharProgress < vnScript.get(vnIndex).text.length())) {
-      playSFX(SFX_CLICK);
-      vnIndex = vnScript.size() - 1;
-      vnCharProgress = vnScript.get(vnIndex).text.length();
+    if (vnScript.size() > 0) {
+      VNLine displayLine = getDisplayVNLine();
+      if (vnIndex < vnScript.size() - 1 || vnCharProgress < displayLine.text.length()) {
+        playSFX(SFX_CLICK);
+        vnIndex = vnScript.size() - 1;
+        VNLine lastDisplay = getDisplayVNLine();
+        vnCharProgress = lastDisplay.text.length();
+      }
     }
     return;
   }
@@ -209,7 +280,7 @@ void handleVNMousePressed() {
     return;
   }
 
-  VNLine curr = vnScript.get(constrain(vnIndex, 0, vnScript.size() - 1));
+  VNLine curr = getDisplayVNLine();
   boolean isLastLine = (vnIndex >= vnScript.size() - 1);
   boolean textFinished = (int(vnCharProgress) >= curr.text.length());
 
@@ -220,11 +291,12 @@ void handleVNMousePressed() {
     return;
   }
 
-  // 3. 若不是最後一句，點擊進入下一句對話
+  // 3. 若不是最後一句，點擊進入下一句並執行沿途的音樂／音效指令
   if (!isLastLine) {
     playSFX(SFX_CLICK);
     vnIndex++;
     vnCharProgress = 0;
+    processLeadingAudioCommands();
     return;
   }
 
@@ -255,6 +327,7 @@ void handleVNMousePressed() {
 
 void finishVisualNovel(String resultMsg) {
   playSFX(SFX_CLICK);
+  clearScriptCustomAudio();
   statusLog = resultMsg;
   vnChoices = null;
 
@@ -277,7 +350,7 @@ void drawVNCharacter(String key, float x, float y, float w, float h, boolean isH
   pushStyle();
   if (img != null) {
     if (!isHighlight) tint(155, 155, 165);
-    drawImageFitBottom(img, centerX, bottomY, w, h); // 用等比例底部對齊取代原本的 image(img, x, y, w, h)
+    drawImageFitBottom(img, centerX, bottomY, w, h);
     noTint();
   } else {
     fill(isHighlight ? color(52, 66, 92, 230) : color(32, 38, 52, 190));
@@ -294,15 +367,14 @@ void drawVNCharacter(String key, float x, float y, float w, float h, boolean isH
   }
   popStyle();
 }
+
 // 繪製視覺小說背景佔位符
 void drawVNBackgroundPlaceholder(String key) {
   pushStyle();
-  // 深色宿舍走廊氛圍底色
   fill(28, 33, 44);
   noStroke();
   rect(0, 80, GAME_W, GAME_H - 80);
 
-  // 透視走廊幾何線條示意
   stroke(50, 58, 76);
   strokeWeight(3);
   line(0, 80, 620, 340);
