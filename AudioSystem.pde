@@ -38,7 +38,7 @@ float[] audioVolume = {0.25, 0.50};
 float[] lastNonZeroVolume = {0.25, 0.50};
 boolean audioSettingsOpen = false;
 int draggingAudioChannel = NO_AUDIO_CHANNEL;
-final float AUDIO_PANEL_W = 760, AUDIO_PANEL_H = 550;
+final float AUDIO_PANEL_W = 760, AUDIO_PANEL_H = 625;
 
 class AudioTrack {
   final Clip clip;
@@ -101,7 +101,6 @@ class AudioTrack {
     output.start();
   }
 
-  // 以短區塊調整快取中的 16-bit PCM，音量變更無須中斷或重開音檔。
   void streamPCM(SourceDataLine line, int startFrame, boolean loop) {
     int frameSize = format.getFrameSize();
     int offset = startFrame * frameSize;
@@ -181,7 +180,6 @@ void initAudioSystem() {
   lastAudioUpdate = millis();
 }
 
-// 每個音檔各自載入一次，失敗只影響該音檔。
 AudioTrack loadAudioTrack(String filename, int skipSeconds) {
   File file = new File(dataPath(filename));
   if (!file.isFile()) {
@@ -192,7 +190,6 @@ AudioTrack loadAudioTrack(String filename, int skipSeconds) {
   Clip clip = null;
   try (AudioInputStream source = javax.sound.sampled.AudioSystem.getAudioInputStream(file)) {
     AudioFormat original = source.getFormat();
-    // macOS 的 24-bit Clip 可能沒有音量控制。統一使用 16-bit PCM，保留取樣率與聲道數。
     AudioFormat format = new AudioFormat(original.getSampleRate(), 16, original.getChannels(), true, false);
     byte[] pcm;
     if (format.matches(original)) {
@@ -205,7 +202,6 @@ AudioTrack loadAudioTrack(String filename, int skipSeconds) {
     if (pcm.length == 0 || pcm.length % format.getFrameSize() != 0) {
       throw new IllegalArgumentException("PCM 資料為空或未對齊影格");
     }
-    // 讓 Clip 與軟體播放都從略過後的內容開始，循環時也會回到同一個起點。
     int skipFrames = round(format.getSampleRate() * skipSeconds);
     int totalFrames = pcm.length / format.getFrameSize();
     int startByte = skipFrames < totalFrames ? skipFrames * format.getFrameSize() : 0;
@@ -227,7 +223,6 @@ public class AudioCleanup {
   }
 }
 
-// 取得或熱載入劇本指定音檔（缺檔時靜音退回 null，只提示一次避免洗版）
 AudioTrack getOrLoadScriptTrack(String rawFilename) {
   if (rawFilename == null || rawFilename.trim().isEmpty()) return null;
   String filename = rawFilename.trim();
@@ -250,7 +245,6 @@ AudioTrack getOrLoadScriptTrack(String rawFilename) {
   return track;
 }
 
-// 執行劇本中的音樂／音效控制指令
 void executeScriptAudioCommand(String kind, String filename, String action, float volumeParam, boolean loop) {
   boolean isStop = "STOP".equals(action);
 
@@ -265,7 +259,7 @@ void executeScriptAudioCommand(String kind, String filename, String action, floa
 
     if (volumeParam >= 0) scriptSFXVolumeScale = volumeParam;
     AudioTrack target = filename.isEmpty() ? activeScriptSFX : getOrLoadScriptTrack(filename);
-    if (target == null) return; // 缺檔靜音退回
+    if (target == null) return;
 
     float finalVol = audioVolume[SFX_CHANNEL] * scriptSFXVolumeScale;
     if (finalVol <= 0) return;
@@ -285,7 +279,6 @@ void executeScriptAudioCommand(String kind, String filename, String action, floa
     return;
   }
 
-  // BGM 控制
   if (volumeParam >= 0) {
     scriptBGMVolumeScale = volumeParam;
   }
@@ -296,7 +289,6 @@ void executeScriptAudioCommand(String kind, String filename, String action, floa
     return;
   }
 
-  // START / PLAY
   scriptBGMPaused = false;
   scriptBGMLoop = loop;
 
@@ -311,12 +303,10 @@ void executeScriptAudioCommand(String kind, String filename, String action, floa
       activeBGM.rewind();
       currentFade = 1.0;
     }
-    // 若 newTrack == null（缺檔），保持靜音退回，不覆蓋或崩潰
   }
   applyBGMVolume();
 }
 
-// 離開視覺小說時清除劇本覆蓋的 BGM／音效狀態，恢復正常場景音樂
 void clearScriptCustomAudio() {
   if (scriptBGMTrack != null && activeBGM == scriptBGMTrack) {
     stopBGM();
@@ -337,7 +327,6 @@ AudioTrack getSceneBGM() {
   if (gameState == 5 && scriptBGMTrack != null) {
     return scriptBGMTrack;
   }
-  // 狀態 5（視覺小說）與狀態 2（事件／劇情）共用同一首。
   int index = gameState == 5 ? 2 : gameState;
   return index >= 0 && index < bgmTracks.length ? bgmTracks[index] : null;
 }
@@ -387,7 +376,7 @@ void applyBGMVolume() {
   if (activeBGM == null || scriptBGMPaused) return;
   float effectiveVol = audioVolume[BGM_CHANNEL] * scriptBGMVolumeScale;
   if (effectiveVol <= 0) {
-    stopBGM(); // 停止輸出，避免裝置最低增益仍有殘聲。
+    stopBGM();
     return;
   }
   try {
@@ -515,11 +504,14 @@ void drawAudioSettingsPanel() {
   noStroke();
   textAlign(LEFT, TOP);
   textSize(32);
-  text("音訊設定", px + 50, py + 28);
+  text("音訊與遊戲設定", px + 50, py + 28);
 
   drawAudioVolumeRow(BGM_CHANNEL, "背景音樂 BGM", px, py + 90);
   drawAudioVolumeRow(SFX_CHANNEL, "操作音效 SFX", px, py + 280);
-  drawUTButton("關閉", px + AUDIO_PANEL_W - 225, py + 475, 175, 54, color(160));
+
+  float actionY = py + 535;
+  drawUTButton("重新開始", px + 50, actionY, 210, 56, color(255, 140, 60));
+  drawUTButton("關閉", px + AUDIO_PANEL_W - 225, actionY, 175, 56, color(160));
   popStyle();
 }
 
@@ -560,7 +552,17 @@ boolean handleAudioSettingsMousePressed() {
 
   float px = (GAME_W - AUDIO_PANEL_W) / 2;
   float py = (GAME_H - AUDIO_PANEL_H) / 2;
-  if (overBtn(px + AUDIO_PANEL_W - 225, py + 475, 175, 54)) {
+  float actionY = py + 535;
+
+  if (overBtn(px + 50, actionY, 210, 56)) {
+    playSFX(SFX_CLICK);
+    audioSettingsOpen = false;
+    draggingAudioChannel = NO_AUDIO_CHANNEL;
+    restartNewRun();
+    return true;
+  }
+
+  if (overBtn(px + AUDIO_PANEL_W - 225, actionY, 175, 56)) {
     toggleAudioSettings();
     return true;
   }

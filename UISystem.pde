@@ -172,20 +172,40 @@ void handleEventMousePressed() {
   }
 }
 
+// 完整重置回到第 1 層（死亡重開或重頭開始皆可呼叫）
+void restartNewRun() {
+  currentFloor = 1;
+  maxHP = 150;
+  playerHP = maxHP;
+  maxEnergy = 120;
+  playerEnergy = maxEnergy;
+  money = 40;
+
+  // 重置背包道具與分頁／面板狀態（不繼承上一局道具或開發者之劍）
+  initPlayerInventory();
+  backpackOpen = false;
+  backpackPage = 0;
+  backpackMsg = "";
+  itemPage = 0;
+
+  // 重置事件彈窗與狀態列提示
+  eventResultShown = false;
+  currentEventResultText = "";
+  currentEventChoices = null;
+  statusLog = "點擊發亮的相鄰節點開始痛扁敵人 6767！";
+
+  // 清除作弊與無敵狀態、重置戰鬥與第 1 層地圖
+  godMode = false;
+  cheatInputBuffer = "";
+  resetBattle();
+  generateFloorMap(1);
+  startVisualNovel(getMainStory("story_0"), true); // 會把 gameState 設為 5 並播放序章
+}
+
 void handleEndingMousePressed() {
   float centerY = GAME_H / 2 + 30;
   if (overBtn(GAME_W/2 - 130, centerY + 110, 260, 65)) {
     playSFX(SFX_CLICK);
-    currentFloor = 1;
-    maxHP = 150;
-    playerHP = maxHP;
-    maxEnergy = 120;
-    playerEnergy = maxEnergy;
-    money = 40;
-    resetBattle();
-    generateFloorMap(1);
-    startVisualNovel(getMainStory("story_0"), true); // 重玩時重新播放序章（會把 gameState 設為 5）
-    godMode = false;
-    cheatInputBuffer = "";
+    restartNewRun();
   }
 }
