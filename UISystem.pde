@@ -70,6 +70,24 @@ void drawRoomPopup() {
   rect(GAME_W/2, centerY, popupW, popupH, 18);
   rectMode(CORNER);
 
+  if (gameState == 2 && eventResultShown) { // 事件結果視窗
+    fill(30);
+    textAlign(CENTER, TOP);
+    textSize(34);
+    text(currentEventTitle + " - 結果", GAME_W/2, centerY - popupH/2 + 45);
+
+    textSize(24);
+    fill(50);
+    textAlign(CENTER, TOP);
+    String bodyText = (currentEventResultText != null && !currentEventResultText.isEmpty())
+      ? currentEventResultText
+      : "事情就這樣告一段落了。";
+    text(bodyText, GAME_W/2 - (popupW - 120)/2, centerY - popupH/2 + 125, popupW - 120, 210);
+
+    drawButton("繼續前進", GAME_W/2 - 130, centerY + 115, 260, 65);
+    return;
+  }
+
   fill(30);
   textAlign(CENTER, TOP);
   textSize(34);
@@ -109,9 +127,24 @@ void drawEventChoices(float areaCenterY) {
 }
 
 void handleEventMousePressed() {
+  if (eventResultShown) {
+    float centerY = GAME_H / 2 + 30;
+    if (overBtn(GAME_W/2 - 130, centerY + 115, 260, 65)) {
+      playSFX(SFX_CLICK);
+      eventResultShown = false;
+      currentEventResultText = "";
+      currentEventChoices = null;
+      gameState = 0;
+    }
+    return;
+  }
+
   if (currentEventChoices == null || currentEventChoices.size() == 0) {
-    if (overBtn(GAME_W/2 - 130, GAME_H/2 + 105, 260, 65)) playSFX(SFX_CLICK);
-    gameState = 0;
+    if (overBtn(GAME_W/2 - 130, GAME_H/2 + 105, 260, 65)) {
+      playSFX(SFX_CLICK);
+      currentEventChoices = null;
+      gameState = 0;
+    }
     return;
   }
 
@@ -129,9 +162,11 @@ void handleEventMousePressed() {
       JSONObject choice = currentEventChoices.getJSONObject(i);
       playSFX(SFX_CLICK);
       applyChoice(choice);
-      statusLog = choice.getString("result_text");
+      String resText = choice.isNull("result_text") ? "" : choice.getString("result_text");
+      statusLog = resText;
+      currentEventResultText = resText;
       currentEventChoices = null;
-      gameState = 0;
+      eventResultShown = true;
       return;
     }
   }
