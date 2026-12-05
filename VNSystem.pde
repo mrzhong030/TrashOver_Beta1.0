@@ -51,18 +51,18 @@ void startVisualNovel(JSONObject storyObj, boolean isPrologue, boolean goToEndin
           d.getString("bg"),
           d.getString("left"),
           d.getString("right"),
-          d.isNull("focus") ? "" : d.getString("focus")
+          d.isNull("focus") ? "N" : normalizeVNFocus(d.getString("focus"))
         ));
       }
     }
 
     if (vnScript.size() == 0) {
       String desc = storyObj.isNull("description") ? "劇情載入中..." : storyObj.getString("description");
-      vnScript.add(new VNLine("旁白", desc, "bg_vn_dorm_hall", "vn_player_normal", "",""));
+      vnScript.add(new VNLine("旁白", desc, "bg_vn_dorm_hall", "vn_player_normal", "","L"));
     }
   } else {
     vnTitle = isPrologue ? "序章宿舍淨化作戰" : "主線劇情";
-    vnScript.add(new VNLine("旁白", "（文本組尚未填寫此段劇情，點擊畫面繼續）", "bg_vn_dorm_hall", "vn_player_normal", "",""));
+    vnScript.add(new VNLine("旁白", "（文本組尚未填寫此段劇情，點擊畫面繼續）", "bg_vn_dorm_hall", "vn_player_normal", "","L"));
     vnChoices = null;
   }
 
@@ -91,16 +91,14 @@ void drawVisualNovelUI() {
   float charBottomY = 740;
   float sideMargin = 110;
 
-  boolean leftLit  = curr.focus.equals("L") || curr.focus.equals("B") || curr.focus.isEmpty();
-  boolean rightLit = curr.focus.equals("R") || curr.focus.equals("B") || curr.focus.isEmpty();
+  boolean leftLit  = curr.focus.equals("L") || curr.focus.equals("B");
+  boolean rightLit = curr.focus.equals("R") || curr.focus.equals("B");
 
   if (!curr.leftKey.isEmpty()) {
-    drawVNCharacter(curr.leftKey, sideMargin, charBottomY - charMaxH, charMaxW, charMaxH,
-            leftLit || curr.rightKey.isEmpty());
+    drawVNCharacter(curr.leftKey, sideMargin, charBottomY - charMaxH, charMaxW, charMaxH, leftLit);
   }
   if (!curr.rightKey.isEmpty()) {
-    drawVNCharacter(curr.rightKey, GAME_W - sideMargin - charMaxW, charBottomY - charMaxH, charMaxW, charMaxH,
-                    rightLit || curr.leftKey.isEmpty());
+    drawVNCharacter(curr.rightKey, GAME_W - sideMargin - charMaxW, charBottomY - charMaxH, charMaxW, charMaxH, rightLit);
   }
 
   // 3. 頂部章節標題條 + 右上角「跳過劇情」按鈕

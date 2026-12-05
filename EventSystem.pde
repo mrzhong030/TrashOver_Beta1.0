@@ -126,7 +126,7 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
       dObj.setString("bg", parts.length > 2 ? parts[2].trim() : "bg_vn_dorm_hall.png");
       dObj.setString("left", parts.length > 3 ? parts[3].trim() : "");
       dObj.setString("right", parts.length > 4 ? parts[4].trim() : "");
-      dObj.setString("focus", parts.length > 5 ? parts[5].trim().toUpperCase() : "");
+      dObj.setString("focus", parts.length > 5 ? normalizeVNFocus(parts[5]) : "N");
       dArr.append(dObj);
       currObj.setJSONArray("dialogues", dArr);
     } else if (key.equals("選項") || key.equalsIgnoreCase("CHOICE")) {
@@ -162,6 +162,15 @@ int parseSafeInt(String s) {
   } catch (Exception e) {
     return 0;
   }
+}
+
+String normalizeVNFocus(String raw) {
+  if (raw == null) return "N";
+  String f = raw.trim().toUpperCase();
+  if (f.equals("LEFT")  || f.equals("L") || f.equals("左")) return "L";
+  if (f.equals("RIGHT") || f.equals("R") || f.equals("右")) return "R";
+  if (f.equals("BOTH")  || f.equals("B") || f.equals("雙") || f.equals("双")) return "B";
+  return "N"; // NONE / N / 無 / 空白 / 其他
 }
 
 JSONObject createFallbackChoice() {
