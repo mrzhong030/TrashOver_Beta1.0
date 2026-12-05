@@ -49,7 +49,7 @@ void generateFloorMap(int floor) {
 
   // 2. 探索區：奇數欄 2~3 個節點（分岔）、偶數欄 1~2 個節點（匯聚或平行）
   // 特例：第 1 層第 1 欄固定為單一普通戰鬥格（教學關），再向後岔出多條路
-  String[] types = {"BATTLE", "EVENT", "ELITE"};
+  ArrayList<Node> exploreNodes = new ArrayList<Node>();
   for (int e = 1; e <= exploreCols; e++) {
     ArrayList<Node> currCol = new ArrayList<Node>();
     int nodeCount = (e % 2 == 1) ? randInt(2, 3) : randInt(1, 2);
@@ -68,10 +68,13 @@ void generateFloorMap(int floor) {
     }
 
     for (int i = 0; i < nodeCount; i++) {
-      String type = (floor == 1 && e == 1) ? "BATTLE" : types[int(random(types.length))];
+      String type = (floor == 1 && e == 1) ? "BATTLE" : rollWeightedExploreType();
       Node n = new Node(nodeId++, x, ys[i], type);
       currCol.add(n);
       nodes.add(n);
+      if (!(floor == 1 && e == 1)) {
+        exploreNodes.add(n);
+      }
     }
 
     connectColumnsClean(prevCol, currCol);
@@ -79,6 +82,9 @@ void generateFloorMap(int floor) {
     prevCol = currCol;
     colIndex++;
   }
+
+  // 機會格至少 1 個、不設上限但不會全場都是 EVENT；菁英格至少 1 個
+  balanceExploreNodes(exploreNodes, 1, 1);
 
   // 3. 最後 3 欄：STORY -> SHOP -> BOSS 嚴格等距排列
   Node storyNode = new Node(nodeId++, startX + colIndex * colSpacing, centerY, "STORY");
@@ -107,6 +113,58 @@ void generateFloorMap(int floor) {
   // 重置鏡頭到起點
   mapScrollX = 0;
   targetMapScrollX = 0;
+}
+
+// 權重抽樣：普通戰鬥 48%、機會事件 38%、菁英怪 14%（EVENT 略低於 BATTLE）
+String rollWeightedExploreType() {
+  float r = random(100);
+  if (r < 48) return "BATTLE";
+  if (r < 86) return "EVENT";
+  return "ELITE";
+}
+
+// 控制每層探索區的機會格（EVENT）至少 minEvents 個、菁英格（ELITE）至少 minElites 個，且不全部都是 EVENT
+void balanceExploreNodes(ArrayList<Node> candidates, int minEvents, int minElites) {
+  if (candidates == null || candidates.isEmpty()) return;
+
+  ArrayList<Node> eventList = new ArrayList<Node>();
+  ArrayList<Node> eliteList = new ArrayList<Node>();
+  ArrayList<Node> battleList = new ArrayList<Node>();
+
+  for (Node n : candidates) {
+    if ("EVENT".equals(n.type)) eventList.add(n);
+    else if ("ELITE".equals(n.type)) eliteList.add(n);
+    else battleList.add(n);
+  }
+
+  while (eventList.size() < minEvents && !battleList.isEmpty()) {
+    Node picked = battleList.remove(int(random(battleList.size())));
+    picked.type = "EVENT";
+    eventList.add(picked);
+  }
+  while (eventList.size() < minEvents && !eliteList.isEmpty()) {
+    Node picked = eliteList.remove(int(random(eliteList.size())));
+    picked.type = "EVENT";
+    eventList.add(picked);
+  }
+
+  while (eliteList.size() < minElites && !battleList.isEmpty()) {
+    Node picked = battleList.remove(int(random(battleList.size())));
+    picked.type = "ELITE";
+    eliteList.add(picked);
+  }
+  while (eliteList.size() < minElites && eventList.size() > minEvents) {
+    Node picked = eventList.remove(int(random(eventList.size())));
+    picked.type = "ELITE";
+    eliteList.add(picked);
+  }
+
+  int allowedEventToFlip = eventList.size() - minEvents;
+  if (battleList.isEmpty() && eliteList.isEmpty() && allowedEventToFlip > 0 && !eventList.isEmpty()) {
+    Node picked = eventList.remove(int(random(eventList.size())));
+    picked.type = "BATTLE";
+    battleList.add(picked);
+  }
 }
 
 // 嚴格不交叉連線演算法（支援 1~3 節點分岔與匯聚）
