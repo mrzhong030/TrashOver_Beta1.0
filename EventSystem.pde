@@ -91,6 +91,19 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
       autoIndex++;
     }
 
+    // 支援以 '|' 開頭的音樂／音效控制指令：
+    // 格式 A（4欄）：| 音樂 | 播放狀態(停止/開始) | 音量 | 是否循環 |
+    // 格式 B（5欄）：| 音樂 | 檔名 | 播放狀態(停止/開始) | 音量 | 是否循環 |
+    if (line.startsWith("|")) {
+      JSONObject audioCmd = parsePipeAudioCommand(line);
+      if (audioCmd != null) {
+        JSONArray dArr = currObj.isNull("dialogues") ? new JSONArray() : currObj.getJSONArray("dialogues");
+        dArr.append(audioCmd);
+        currObj.setJSONArray("dialogues", dArr);
+      }
+      continue;
+    }
+
     // 支援全形冒號「：」或半形冒號「:」
     int colonIdx = line.indexOf(':');
     int fullColonIdx = line.indexOf('：');
@@ -103,7 +116,6 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
     String val = line.substring(colonIdx + 1).trim();
 
     if (key.equalsIgnoreCase("ID") || key.equals("編號") || key.equals("樓層")) {
-      // 若主線純填數字（例如 1），自動補成 story_1 以對應 MapSystem
       if (isMainStory && val.matches("\\d+")) {
         currObj.setString("id", "story_" + val);
       } else {
@@ -112,15 +124,15 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
     } else if (key.equals("標題") || key.equalsIgnoreCase("TITLE")) {
       currObj.setString("title", val);
     } else if (key.equals("內文") || key.equals("描述") || key.equalsIgnoreCase("DESC")) {
-      // 支援 \n 換行符號，若有多行內文則自動換行串接
       val = val.replace("\\n", "\n");
       String prevDesc = currObj.getString("description");
       currObj.setString("description", prevDesc.isEmpty() ? val : (prevDesc + "\n" + val));
     } else if (key.equals("對話") || key.equalsIgnoreCase("DIALOGUE")) {
-      // 格式：對話：說話者 | 台詞內容 | 背景檔名(選填) | 左立繪(選填) | 右立繪(選填)
+      // 格式：對話：說話者 | 台詞內容 | 背景檔名(選填) | 左立繪(選填) | 右立繪(選填) | 高亮側(選填)
       String[] parts = split(val, '|');
       JSONArray dArr = currObj.isNull("dialogues") ? new JSONArray() : currObj.getJSONArray("dialogues");
       JSONObject dObj = new JSONObject();
+      dObj.setString("cmdType", "DIALOGUE");
       dObj.setString("speaker", parts.length > 0 ? parts[0].trim() : "旁白");
       dObj.setString("text", parts.length > 1 ? parts[1].trim().replace("\\n", "\n") : "");
       dObj.setString("bg", parts.length > 2 ? parts[2].trim() : "bg_vn_dorm_hall.png");
@@ -154,6 +166,101 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
   }
 
   return list;
+}
+
+// 解析 | 音樂 | ... | 或 | 音效 | ... | 指令列
+JSONObject parsePipeAudioCommand(String line) {
+  String trimmed = line;
+  if (trimmed.startsWith("|")) trimmed = trimmed.substring(1);
+  if (trimmed.endsWith("|")) trimmed = trimmed.substring(0, trimmed.length() - 1);
+
+  String[] cols = split(trimmed, '|');
+  if (cols.length < 2) return null;
+
+  String kindRaw = cols[0].trim();
+  String audioKind;
+  if (kindRaw.equals("音樂") || kindRaw.equalsIgnoreCase("BGM") || kindRaw.equalsIgnoreCase("MUSIC")) {
+    audioKind = "BGM";
+  } else if (kindRaw.equals("音效") || kindRaw.equalsIgnoreCase("SFX") || kindRaw.equalsIgnoreCase("SOUND")) {
+    audioKind = "SFX";
+  } else {
+    return null;
+  }
+
+  // 自動判斷第 2 欄是「播放狀態」還是「音檔檔名」
+  String col1 = cols[1].trim();
+  String fileCol = "";
+  String actionCol = "";
+  String volCol = "";
+  String loopCol = "";
+
+  if (isAudioActionToken(col1)) {
+    // 4 欄格式：| 音樂 | 播放狀態 | 音量 | 是否循環 |
+    actionCol = col1;
+    volCol = cols.length > 2 ? cols[2].trim() : "";
+    loopCol = cols.length > 3 ? cols[3].trim() : "";
+  } else {
+    // 5 欄格式：| 音樂 | 檔名 | 播放狀態 | 音量 | 是否循環 |
+    fileCol = col1;
+    actionCol = cols.length > 2 ? cols[2].trim() : "開始";
+    volCol = cols.length > 3 ? cols[3].trim() : "";
+    loopCol = cols.length > 4 ? cols[4].trim() : "";
+  }
+
+  String action = normalizeAudioAction(actionCol);
+  float volume = parseAudioVolumeParam(volCol); // -1 代表未指定，沿用預設／目前音量
+  boolean loop = parseAudioLoopParam(loopCol, audioKind.equals("BGM"));
+
+  JSONObject cmd = new JSONObject();
+  cmd.setString("cmdType", "AUDIO");
+  cmd.setString("audioKind", audioKind);
+  cmd.setString("audioFile", fileCol);
+  cmd.setString("audioAction", action);
+  cmd.setFloat("audioVolume", volume);
+  cmd.setBoolean("audioLoop", loop);
+  return cmd;
+}
+
+boolean isAudioActionToken(String s) {
+  if (s == null || s.isEmpty()) return false;
+  String t = s.trim().toUpperCase();
+  return t.equals("開始") || t.equals("播放") || t.equals("PLAY") || t.equals("START") ||
+         t.equals("停止") || t.equals("暫停") || t.equals("STOP") || t.equals("PAUSE");
+}
+
+String normalizeAudioAction(String s) {
+  if (s == null || s.trim().isEmpty()) return "START";
+  String t = s.trim().toUpperCase();
+  if (t.equals("停止") || t.equals("暫停") || t.equals("STOP") || t.equals("PAUSE")) {
+    return "STOP";
+  }
+  return "START";
+}
+
+// 支援 0.0~1.0 或 0~100（含 %），空字串回傳 -1 表示沿用目前設定
+float parseAudioVolumeParam(String s) {
+  if (s == null) return -1;
+  String t = s.trim().replace("%", "");
+  if (t.isEmpty()) return -1;
+  try {
+    float v = Float.parseFloat(t);
+    if (v > 1.0) v = v / 100.0;
+    return constrain(v, 0.0, 1.0);
+  } catch (Exception e) {
+    return -1;
+  }
+}
+
+boolean parseAudioLoopParam(String s, boolean defaultLoop) {
+  if (s == null || s.trim().isEmpty()) return defaultLoop;
+  String t = s.trim().toUpperCase();
+  if (t.equals("是") || t.equals("循環") || t.equals("TRUE") || t.equals("YES") || t.equals("LOOP") || t.equals("1")) {
+    return true;
+  }
+  if (t.equals("否") || t.equals("單次") || t.equals("FALSE") || t.equals("NO") || t.equals("ONCE") || t.equals("0")) {
+    return false;
+  }
+  return defaultLoop;
 }
 
 int parseSafeInt(String s) {
@@ -232,7 +339,9 @@ void initDefaultMainStory() {
     sc.append(createFallbackChoice());
     st.setJSONArray("choices", sc);
     mainStories.add(st);
-    // 補充預設最終劇情（避免缺檔或尚未撰寫 story_ending 時誤抓成 story_0）
+  }
+
+  // 補充預設最終劇情（避免缺檔或尚未撰寫 story_ending 時誤抓成 story_0）
   JSONObject endingStory = new JSONObject();
   endingStory.setString("id", "story_ending");
   endingStory.setString("title", "[預設最終章] 宿舍和平降臨");
@@ -262,7 +371,6 @@ void initDefaultMainStory() {
   endingStory.setJSONArray("choices", endChoices);
 
   mainStories.add(endingStory);
-  }
 }
 
 void initDefaultItems() {
