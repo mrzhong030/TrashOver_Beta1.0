@@ -620,19 +620,22 @@ void executePlayerSkill(int skillIdx) {
   triggerAttackAnim(1);
   enemyShakeTimer = 18;
 
-  if (playerAttackBuff > 0) {
-    buffTurnsRemaining--;
-    if (buffTurnsRemaining <= 0) {
-      playerAttackBuff = 0;
-      currentDialogue += "\n* （能量飲料的攻擊加成效果結束了）";
-    }
-  }
+  advanceAttackBuffTurn();
 
   if (enemyHP <= 0) {
     battleWon = true;
     currentDialogue += "\n* 「" + enemyName + "」被徹底清理乾淨了！";
   }
   battleState = BattleState.PLAYER_MSG;
+}
+
+void advanceAttackBuffTurn() {
+  if (buffTurnsRemaining == 0) return;
+  buffTurnsRemaining--;
+  if (buffTurnsRemaining == 0) {
+    playerAttackBuff = 0;
+    currentDialogue += "\n* （能量飲料的攻擊加成效果結束了）";
+  }
 }
 
 void useItem(int itemIdx) {
@@ -689,11 +692,15 @@ void useItem(int itemIdx) {
       currentDialogue += "\n* 「" + enemyName + "」被徹底消滅了！";
     }
   } else if (it.type.equals("buff_attack")) {
-    playerAttackBuff = it.value;
+    playerAttackBuff += it.value;
     buffTurnsRemaining = 3;
     spawnBuffArrowEffects(playerCenterX, playerCenterY, cardW, cardH);
-    currentDialogue = "* 你喝下了「" + it.name + "」！\n* 接下來 3 回合攻擊力提升 " + it.value + " 點（並回復 15 點能量）！";
+    currentDialogue = "* 你喝下了「" + it.name + "」，並回復 15 點能量！"
+      + "\n* 本次攻擊力 +" + it.value + "，累計攻擊加成 +" + playerAttackBuff
+      + "，剩餘 " + buffTurnsRemaining + " 回合。";
   }
+
+  if (!it.type.equals("buff_attack")) advanceAttackBuffTurn();
 
   it.quantity--;
   if (it.quantity <= 0) {
