@@ -28,7 +28,14 @@ void drawTopUI() {
 
   fill(255);
   text("回收金: $" + money, 495, 40);
-  text("第 " + currentFloor + " / " + totalFloors + " 層", 715, 40);
+  if (currentFloor < 5)
+  {
+      text("第 " + currentFloor + " / 4層", 715, 40);
+  }
+  else
+  {
+      text("第???/ 4層 ", 715, 40);
+  }
 
   fill(255, 220, 100);
   text(statusLog, 920, 40);
