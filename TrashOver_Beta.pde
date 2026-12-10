@@ -254,6 +254,7 @@ void mousePressed() {
 void mouseDragged() {
   updateViewportTransform();
   if (pauseMenuOpen) return;
+  if (gameState == STATE_MAIN_MENU) { handleMainMenuMouseDragged(); return; }
   if (handleAudioSettingsMouseDragged()) return;
   if (gameState == 0) {
     handleMapMouseDragged();
@@ -263,6 +264,7 @@ void mouseDragged() {
 void mouseReleased() {
   updateViewportTransform();
   if (pauseMenuOpen) return;
+  if (gameState == STATE_MAIN_MENU) { handleMainMenuMouseReleased(); return; }
   if (handleAudioSettingsMouseReleased()) return;
   if (gameState == 0) {
     handleMapMouseReleased();
