@@ -752,17 +752,17 @@ void executePlayerSkill(int skillIdx) {
 
   int dmg = 0;
   if (skillIdx == 0) {
-    dmg = (int)random(22, 35) + playerAttackBuff;
-    int recovered = min(maxEnergy - playerEnergy, 20);
+    dmg = (int)random(11, 20) + playerAttackBuff;
+    int recovered = min(maxEnergy - playerEnergy, 10);
     playerEnergy += recovered;
     enemyHP = max(0, enemyHP - dmg);
     currentDialogue = "* 你施展了「普攻：揮舞掃把」！\n* 對「" + enemyName + "」造成 " + dmg + " 點傷害，並回復了 " + recovered + " 點能量！";
     spawnDamagePopup(baseEnemyX + cardW / 2, stageY + 60, dmg, color(255, 225, 75));
   } else {
     playerEnergy = max(0, playerEnergy - VACUUM_ENERGY_COST);
-    dmg = (int)random(45, 63) + playerAttackBuff;
+    dmg = (int)random(18, 26) + playerAttackBuff;
     enemyHP = max(0, enemyHP - dmg);
-    currentDialogue = "* 你消耗 " + VACUUM_ENERGY_COST + " 點能量啟動「狂暴吸塵器」！\n* 對「" + enemyName + "」造成了 " + dmg + " 點強力傷害！";
+    currentDialogue = "* 你消耗 " + VACUUM_ENERGY_COST + " 點能量啟動「技能：狂暴吸塵器」！\n* 對「" + enemyName + "」造成了 " + dmg + " 點強力傷害！";
     spawnDamagePopup(baseEnemyX + cardW / 2, stageY + 60, dmg, color(255, 110, 60));
   }
 
@@ -825,7 +825,7 @@ void useItem(int itemIdx) {
     return;
   }
 
-  playerEnergy = min(maxEnergy, playerEnergy + 15);
+  //playerEnergy = min(maxEnergy, playerEnergy + 15);
 
   if (it.type.equals("heal")) {
     playerHP = min(maxHP, playerHP + it.value);
