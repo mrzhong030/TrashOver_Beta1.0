@@ -182,11 +182,11 @@ void handleEventMousePressed() {
 // 完整重置回到第 1 層（死亡重開或重頭開始皆可呼叫）
 void restartNewRun() {
   currentFloor = 1;
-  maxHP = 150;
+  maxHP = 70;
   playerHP = maxHP;
-  maxEnergy = 120;
+  maxEnergy = 100;
   playerEnergy = maxEnergy;
-  money = 40;
+  money = 20;
 
   // 重置背包道具與分頁／面板狀態（不繼承上一局道具或開發者之劍）
   initPlayerInventory();
