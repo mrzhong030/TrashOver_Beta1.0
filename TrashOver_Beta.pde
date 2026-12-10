@@ -17,11 +17,11 @@ float vMouseY = 0;
 ArrayList<Node> nodes = new ArrayList<Node>();
 Node currentNode;
 
-int playerHP = 150;
-int maxHP = 150;
-int playerEnergy = 120;
-int maxEnergy = 120;
-int money = 40; // 回收金
+int playerHP = 70;
+int maxHP = 70;
+int playerEnergy = 100;
+int maxEnergy = 100;
+int money = 20; // 回收金
 boolean godMode = false; // 開發者無敵模式
 String cheatInputBuffer = "";
 String statusLog = "點擊發亮的相鄰節點開始痛扁敵人 6767！";

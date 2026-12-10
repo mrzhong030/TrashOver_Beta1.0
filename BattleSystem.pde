@@ -684,6 +684,7 @@ void handleBattleMousePressed() {
       playerEnergy += recovered;
       playerDefendTimer = DEFEND_ANIM_DURATION;   // 播放主角防禦動畫
       currentDialogue = "* 你仔細觀察了「" + enemyName + "」（剩餘 HP " + enemyHP + "/" + enemyMaxHP + "）！\n* 趁機調整呼吸，回復了 " + recovered + " 點能量！";
+      battleState = BattleState.PLAYER_MSG;   // ← 新增：消耗回合，點擊後換敵人行動
     }
     return;
   }
