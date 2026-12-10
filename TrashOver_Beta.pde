@@ -1,4 +1,4 @@
-// 遊戲狀態：0=地圖探索, 1=戰鬥中, 2=事件/劇情, 3=商店, 4=勝利/失敗, 5=視覺小說
+// 遊戲狀態：0=地圖探索, 1=戰鬥中, 2=事件/劇情, 3=商店, 4=勝利/失敗, 5=視覺小說, 6=封面（主選單，見 MainMenu.pde）
 int gameState = 0;
 
 // 固定 16:9 標準邏輯解析度
@@ -143,10 +143,11 @@ void setup() {
   textFont(createFont("Microsoft JhengHei", USE_P2D ? 48 : 22));
   initAudioSystem();
   loadAll();
+  loadMainMenuAssets();
   loadStoryData();
   generateFloorMap(1);
   initPlayerInventory();
-  startVisualNovel(getMainStory("story_0"), true); // 開局先播放序章視覺小說
+  openMainMenu(); // 開啟遊戲先進封面；按「開始遊戲」後才播放序章視覺小說
 }
 
 // 穩定的 16:9 等比例縮放與置中反推
@@ -175,7 +176,9 @@ void draw() {
   rect(0, 0, GAME_W, GAME_H);
 
   // 2. 繪製地圖與房間彈窗
-  if (gameState == 0) {
+  if (gameState == STATE_MAIN_MENU) {
+    drawMainMenu(); // 封面：蓋滿整個畫面，不顯示上方狀態列
+  } else if (gameState == 0) {
     drawMap();
   } else if (gameState == 5) {
     drawVisualNovelUI(); // 獨立視覺小說全畫面 UI
@@ -189,11 +192,14 @@ void draw() {
   }
 
   // 3. 在縮放矩陣內最後繪製頂部狀態列（高度 80px，比例一致且蓋住上方溢出）
-  drawTopUI();
+  if (gameState != STATE_MAIN_MENU) drawTopUI();
 
   // 畫背包系統與音訊設定按鈕／面板
   drawBackpackOverlay();
   drawAudioSettingsOverlay();
+
+  // ESC 暫停選單（蓋在所有東西上面）
+  drawPauseMenu();
 
   popMatrix();
 
@@ -226,6 +232,8 @@ class Item {
 
 void mousePressed() {
   updateViewportTransform();
+  if (pauseMenuOpen) { handlePauseMenuMousePressed(); return; }
+  if (gameState == STATE_MAIN_MENU) { handleMainMenuMousePressed(); return; }
   if (handleAudioSettingsMousePressed()) return;
   if (handleBackpackMousePressed()) return;
   if (gameState == 0) {
@@ -245,6 +253,7 @@ void mousePressed() {
 
 void mouseDragged() {
   updateViewportTransform();
+  if (pauseMenuOpen) return;
   if (handleAudioSettingsMouseDragged()) return;
   if (gameState == 0) {
     handleMapMouseDragged();
@@ -253,6 +262,7 @@ void mouseDragged() {
 
 void mouseReleased() {
   updateViewportTransform();
+  if (pauseMenuOpen) return;
   if (handleAudioSettingsMouseReleased()) return;
   if (gameState == 0) {
     handleMapMouseReleased();
@@ -260,14 +270,21 @@ void mouseReleased() {
 }
 
 void mouseWheel(MouseEvent event) {
-  if (backpackOpen) return;
+  if (pauseMenuOpen || backpackOpen) return;
   if (gameState == 0) {
     handleMapMouseWheel(event.getCount());
   }
 }
 
 void keyPressed() {
+  // 攔截 ESC：Processing 預設按 ESC 會直接關閉遊戲，把 key 改成 0 就不會關閉，改成開啟暫停選單
+  if (key == ESC) {
+    key = 0;
+    handleEscKey();
+    return;
+  }
   if (key == CODED) return; // 忽略 Shift / Ctrl / 方向鍵等控制鍵
+  if (pauseMenuOpen || gameState == STATE_MAIN_MENU) return; // 暫停中或封面上不處理其他按鍵
   handleBackpackKey();
   char c = Character.toLowerCase(key);
   if (c >= 'a' && c <= 'z') {
