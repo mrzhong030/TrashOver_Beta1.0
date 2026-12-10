@@ -37,6 +37,10 @@ final int ANIM_DURATION = 26; // 衝撞總幀數（約 0.43 秒）
 int playerShakeTimer = 0;
 int enemyShakeTimer = 0;
 
+// 主角防禦動畫（「觀察敵情」時播放，原地播放、不會衝出去）
+int playerDefendTimer = 0;
+final int DEFEND_ANIM_DURATION = 42; // 防禦動畫總幀數（7 格 × 每格 6 幀，約 0.7 秒）；數字越大播得越慢
+
 class BattleVFX {
   float x, y;
   float vx, vy;
@@ -166,6 +170,130 @@ void spawnBuffArrowEffects(float centerX, float centerY, float areaW, float area
 }
 
 // ============================================
+// 命中特效：斬擊、衝擊波、火花、受擊紅光
+// 全部用程式畫出來，不需要圖片。特效會等衝撞動畫真的碰到對方的那一刻才出現。
+// ============================================
+final boolean HIT_FX_ENABLED = true;   // false = 關閉命中特效
+final int HIT_FX_DELAY = 10;           // 衝撞動畫開始後第幾幀碰到對方（ANIM_DURATION 26 幀的 42% 左右）
+
+class HitFX {
+  String kind;        // "SLASH" 斬擊, "RING" 衝擊波, "SPARK" 火花, "FLASH" 整個畫面閃一下
+  float x, y, vx, vy;
+  float size, angle;
+  color col;
+  int delay;          // 還要等幾幀才出現
+  int life, maxLife;
+
+  HitFX(String kind, float x, float y, float vx, float vy, float size, float angle, color col, int delay, int maxLife) {
+    this.kind = kind;
+    this.x = x;
+    this.y = y;
+    this.vx = vx;
+    this.vy = vy;
+    this.size = size;
+    this.angle = angle;
+    this.col = col;
+    this.delay = delay;
+    this.life = maxLife;
+    this.maxLife = maxLife;
+  }
+
+  boolean isDead() {
+    return delay <= 0 && life <= 0;
+  }
+
+  void update() {
+    if (delay > 0) { delay--; return; }
+    x += vx;
+    y += vy;
+    vx *= 0.88;   // 火花越飛越慢
+    vy *= 0.88;
+    life--;
+  }
+
+  void display() {
+    if (delay > 0 || life <= 0) return;
+    float t = 1.0 - (float)life / maxLife;   // 0（剛出現）-> 1（消失）
+    float alpha = 255 * (1.0 - t);
+    pushStyle();
+    if (kind.equals("SLASH")) {
+      // 斬擊：一道很快劃過去、再慢慢變細消失的月牙
+      float len = size * constrain(t * 4.0, 0, 1);
+      float thick = size * 0.13 * (1.0 - t);
+      pushMatrix();
+      translate(x, y);
+      rotate(angle);
+      noStroke();
+      fill(col, alpha);
+      beginShape();
+      vertex(-len / 2, 0);
+      quadraticVertex(0, -thick * 2.2, len / 2, 0);
+      quadraticVertex(0, -thick * 0.5, -len / 2, 0);
+      endShape(CLOSE);
+      fill(255, alpha);                        // 中間一道白色亮芯
+      beginShape();
+      vertex(-len * 0.42, 0);
+      quadraticVertex(0, -thick * 1.5, len * 0.42, 0);
+      quadraticVertex(0, -thick * 0.9, -len * 0.42, 0);
+      endShape(CLOSE);
+      popMatrix();
+    } else if (kind.equals("RING")) {
+      // 衝擊波：往外擴散並變細的圓環
+      noFill();
+      stroke(col, alpha);
+      strokeWeight(max(1.5, size * 0.09 * (1.0 - t)));
+      float d = size * (0.25 + 0.95 * sqrt(t));
+      ellipse(x, y, d, d);
+    } else if (kind.equals("SPARK")) {
+      // 火花：往外飛的短線
+      stroke(col, alpha);
+      strokeWeight(size);
+      line(x, y, x - vx * 2.6, y - vy * 2.6);
+    } else if (kind.equals("FLASH")) {
+      // 整個戰鬥畫面閃一下顏色（被打到時用）
+      noStroke();
+      fill(col, 110 * (1.0 - t));
+      rect(0, 80, GAME_W, GAME_H - 80);
+    }
+    popStyle();
+  }
+}
+
+ArrayList<HitFX> hitFXList = new ArrayList<HitFX>();
+
+// 在 (cx, cy) 產生一組命中特效
+// power：1 = 一般、2 = 強力（更大、更多火花、兩道交叉斬擊）
+// slash：true = 有斬擊；false = 只有衝擊波和火花（噴霧、護盾彈開等）
+void spawnHitFX(float cx, float cy, color col, int power, boolean slash, int delay) {
+  if (!HIT_FX_ENABLED) return;
+  float big = (power >= 2) ? 1.35 : 1.0;
+  if (slash) {
+    hitFXList.add(new HitFX("SLASH", cx, cy, 0, 0, 300 * big, -PI / 4 + random(-0.2, 0.2), col, delay, 14));
+    if (power >= 2) {
+      hitFXList.add(new HitFX("SLASH", cx, cy, 0, 0, 300 * big, PI / 4 + random(-0.2, 0.2), col, delay + 4, 14));
+    }
+  }
+  hitFXList.add(new HitFX("RING", cx, cy, 0, 0, 210 * big, 0, col, delay, 16));
+  if (power >= 2) {
+    hitFXList.add(new HitFX("RING", cx, cy, 0, 0, 300 * big, 0, color(255), delay + 4, 18));
+  }
+  int sparks = (power >= 2) ? 18 : 10;
+  for (int i = 0; i < sparks; i++) {
+    float a = random(TWO_PI);
+    float sp = random(9, 20) * big;
+    hitFXList.add(new HitFX("SPARK", cx + cos(a) * 20, cy + sin(a) * 20, cos(a) * sp, sin(a) * sp,
+      random(3, 6), 0, (i % 3 == 0) ? color(255) : col, delay, int(random(14, 24))));
+  }
+}
+
+// 玩家被打到：紅色衝擊波與火花，加上整個畫面閃一下紅光
+void spawnPlayerHurtFX(float cx, float cy, int delay) {
+  if (!HIT_FX_ENABLED) return;
+  spawnHitFX(cx, cy, color(255, 70, 70), 1, false, delay);
+  hitFXList.add(new HitFX("FLASH", 0, 0, 0, 0, 0, 0, color(255, 30, 30), delay, 12));
+}
+
+// ============================================
 // 背包與戰鬥核心邏輯
 // ============================================
 
@@ -232,7 +360,9 @@ void resetBattle() {
   animTimer = 0;
   playerShakeTimer = 0;
   enemyShakeTimer = 0;
+  playerDefendTimer = 0;
   battleVFXList.clear();
+  hitFXList.clear();
 }
 
 void drawBattleUI() {
@@ -309,7 +439,17 @@ void drawBattleUI() {
     drawPlayerSprite(basePlayerX + pOffsetX, stageY + pOffsetY, cardW, cardH);
   }
 
-  // 5. 更新並繪製所有浮動特效（傷害數字、綠色加號、橙色強化箭頭）
+  // 5. 命中特效（斬擊、衝擊波、火花、受擊紅光），畫在立繪上面、傷害數字下面
+  for (int i = hitFXList.size() - 1; i >= 0; i--) {
+    HitFX fx = hitFXList.get(i);
+    fx.update();
+    fx.display();
+    if (fx.isDead()) {
+      hitFXList.remove(i);
+    }
+  }
+
+  // 5-2. 更新並繪製所有浮動特效（傷害數字、綠色加號、橙色強化箭頭）
   for (int i = battleVFXList.size() - 1; i >= 0; i--) {
     BattleVFX vfx = battleVFXList.get(i);
     vfx.update();
@@ -423,17 +563,23 @@ void drawBattleUI() {
 
 void drawPlayerSprite(float x, float y, float w, float h) {
   PImage playerImg = getPlayerAttackFrame();            // 攻擊中：播放攻擊動畫格
+  if (playerImg == null) playerImg = getPlayerDefendFrame(); // 觀察敵情：播放防禦動畫格
+  if (playerDefendTimer > 0) playerDefendTimer--;
   if (playerImg == null) playerImg = get("char_player"); // 其他時候：一般立繪
   if (playerImg != null) {
     drawSpriteOutlined(playerImg, x, y, w, h, OUTLINE_PLAYER, outlineCachePlayer);   // 主角：白色外框
   } else {
     drawPlaceholder("PLAYER", x, y, w, h);
   }
-  // 受擊閃爍提示
+  // 受擊閃爍提示：只讓角色本身閃紅，透明背景不會跟著閃（沒有圖、用佔位符時才閃整個方框）
   if (playerShakeTimer > 0 && (playerShakeTimer / 2) % 2 == 0) {
-    noStroke();
-    fill(255, 80, 80, 95);
-    rect(x, y, w, h, 8);
+    if (playerImg != null) {
+      drawSpriteFlash(playerImg, x, y, w, h, color(255, 80, 80), 140, flashCachePlayer);
+    } else {
+      noStroke();
+      fill(255, 80, 80, 95);
+      rect(x, y, w, h, 8);
+    }
   }
 }
 
@@ -444,11 +590,15 @@ void drawEnemySprite(float x, float y, float w, float h) {
   } else {
     drawPlaceholder("ENEMY", x, y, w, h);
   }
-  // 受擊閃爍提示
+  // 受擊閃爍提示：只讓敵人本身閃白，透明背景不會跟著閃（沒有圖、用佔位符時才閃整個方框）
   if (enemyShakeTimer > 0 && (enemyShakeTimer / 2) % 2 == 0) {
-    noStroke();
-    fill(255, 255, 255, 110);
-    rect(x, y, w, h, 8);
+    if (enemyImg != null) {
+      drawSpriteFlash(enemyImg, x, y, w, h, color(255, 255, 255), 150, flashCacheEnemy);
+    } else {
+      noStroke();
+      fill(255, 255, 255, 110);
+      rect(x, y, w, h, 8);
+    }
   }
 }
 
@@ -532,6 +682,7 @@ void handleBattleMousePressed() {
       playSFX(SFX_CLICK);
       int recovered = min(maxEnergy - playerEnergy, 15);
       playerEnergy += recovered;
+      playerDefendTimer = DEFEND_ANIM_DURATION;   // 播放主角防禦動畫
       currentDialogue = "* 你仔細觀察了「" + enemyName + "」（剩餘 HP " + enemyHP + "/" + enemyMaxHP + "）！\n* 趁機調整呼吸，回復了 " + recovered + " 點能量！";
     }
     return;
@@ -619,6 +770,9 @@ void executePlayerSkill(int skillIdx) {
   // 觸發玩家衝撞敵人 + 敵人受擊震動
   triggerAttackAnim(1);
   enemyShakeTimer = 18;
+  // 命中特效：普攻是黃色斬擊，技能是更大的橘色交叉斬擊
+  if (skillIdx == 0) spawnHitFX(baseEnemyX + cardW / 2, stageY + cardH / 2, color(255, 225, 75), 1, true, HIT_FX_DELAY);
+  else spawnHitFX(baseEnemyX + cardW / 2, stageY + cardH / 2, color(255, 130, 50), 2, true, HIT_FX_DELAY);
 
   advanceAttackBuffTurn();
 
@@ -662,6 +816,7 @@ void useItem(int itemIdx) {
     battleWon = true;
     triggerAttackAnim(1);
     enemyShakeTimer = 24;
+    spawnHitFX(baseEnemyX + cardW / 2, stageY + cardH / 2, color(255, 215, 0), 2, true, HIT_FX_DELAY);
     spawnDamagePopup(baseEnemyX + cardW / 2, stageY + 60, max(999, overkill), color(255, 215, 0));
     spawnBuffArrowEffects(playerCenterX, playerCenterY, cardW, cardH);
     currentDialogue = "* 你拔出了「★開發者之劍」！\n* 【GOD MODE 已啟動】獲得永久無敵之身，並一擊秒殺了「" + enemyName + "」！";
@@ -685,6 +840,7 @@ void useItem(int itemIdx) {
     enemyHP = max(0, enemyHP - dmg);
     triggerAttackAnim(1);
     enemyShakeTimer = 18;
+    spawnHitFX(baseEnemyX + cardW / 2, stageY + cardH / 2, color(150, 255, 120), 1, false, HIT_FX_DELAY);   // 噴霧：綠色衝擊波
     spawnDamagePopup(baseEnemyX + cardW / 2, stageY + 60, dmg, color(255, 120, 70));
     currentDialogue = "* 你噴灑了「" + it.name + "」！\n* 對敵人造成 " + dmg + " 點傷害（並回復 15 點能量）！";
     if (enemyHP <= 0) {
@@ -722,6 +878,7 @@ void executeEnemyTurn() {
     playerHP = maxHP;
     playerEnergy = maxEnergy;
     spawnDamagePopup(basePlayerX + cardW / 2, stageY + 60, 0, color(255, 215, 0));
+    spawnHitFX(basePlayerX + cardW / 2, stageY + 155, color(255, 215, 0), 1, false, HIT_FX_DELAY);   // 護盾彈開：金色衝擊波
     currentDialogue = "* 「" + enemyName + "」發動攻擊，但被【開發者無敵護盾】完全彈開（0 傷害）！";
     battleState = BattleState.ENEMY_MSG;
     playSFX(SFX_CLICK);
@@ -736,6 +893,7 @@ void executeEnemyTurn() {
   playerHP = max(0, playerHP - enemyDmg);
   playSFX(SFX_HIT);
   spawnDamagePopup(basePlayerX + cardW / 2, stageY + 60, enemyDmg, color(255, 75, 75));
+  spawnPlayerHurtFX(basePlayerX + cardW / 2, stageY + 155, HIT_FX_DELAY);   // 受擊：紅色衝擊波 + 畫面閃紅光
   currentDialogue = "* 「" + enemyName + "」發動反擊！\n* 造成了 " + enemyDmg + " 點衛生精神傷害！";
   if (playerHP <= 0) {
     currentDialogue += "\n* 你的體力耗盡了...";

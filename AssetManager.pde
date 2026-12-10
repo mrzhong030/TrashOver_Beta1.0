@@ -47,6 +47,10 @@ final color OUTLINE_ENEMY  = #E62828;      // 敵人外框顏色
 final int PLAYER_ATTACK_FRAMES = 7;
 PImage[] imgPlayerAttack = new PImage[PLAYER_ATTACK_FRAMES];
 
+// 主角防禦動畫（「觀察敵情」時播放）：data/char_player_def1.png ~ char_player_def7.png
+final int PLAYER_DEFEND_FRAMES = 7;
+PImage[] imgPlayerDefend = new PImage[PLAYER_DEFEND_FRAMES];
+
 // 在 loadAll() 中加入：
 //imgItemDevSword = loadImageSafe("item_dev_sword.png");
 
@@ -97,6 +101,11 @@ void loadAll() {
   // 主角攻擊動畫格
   for (int i = 0; i < PLAYER_ATTACK_FRAMES; i++) {
     imgPlayerAttack[i] = loadImageSafe("char_player_attack" + (i + 1) + ".png");
+  }
+
+  // 主角防禦動畫格
+  for (int i = 0; i < PLAYER_DEFEND_FRAMES; i++) {
+    imgPlayerDefend[i] = loadImageSafe("char_player_def" + (i + 1) + ".png");
   }
 
   // 場景背景
@@ -248,6 +257,15 @@ PImage getPlayerAttackFrame() {
   return imgPlayerAttack[idx];
 }
 
+// 主角防禦動畫播放中回傳目前該顯示的動畫格；沒在播放或該格缺圖時回傳 null（改用一般立繪）
+// 7 格平均分配在 DEFEND_ANIM_DURATION 幀裡播放
+PImage getPlayerDefendFrame() {
+  if (playerDefendTimer <= 0) return null;
+  float progress = 1.0 - (float)playerDefendTimer / DEFEND_ANIM_DURATION;   // 0 -> 1
+  int idx = constrain(int(progress * PLAYER_DEFEND_FRAMES), 0, PLAYER_DEFEND_FRAMES - 1);
+  return imgPlayerDefend[idx];
+}
+
 // 取得這場戰鬥要用的背景：BOSS 戰且該樓層有指定背景時用它，其餘用一般戰鬥背景
 PImage getBattleBackground() {
   if (currentNode != null && currentNode.type.equals("BOSS")
@@ -287,6 +305,38 @@ PImage makeOutlinedImage(PImage src, color col) {
   PImage out = createImage(src.width + OUTLINE_PAD * 2, src.height + OUTLINE_PAD * 2, ARGB);
   out.loadPixels();
   arrayCopy(px, out.pixels);
+  out.updatePixels();
+  return out;
+}
+
+// ============================================
+// 受擊閃爍：照著立繪的形狀蓋一層半透明的顏色（只有角色本身變色，透明背景不受影響）
+// 每張立繪的「剪影圖」只在第一次用到時做一次並存起來。
+// ============================================
+HashMap<PImage, PImage> flashCachePlayer = new HashMap<PImage, PImage>();
+HashMap<PImage, PImage> flashCacheEnemy  = new HashMap<PImage, PImage>();
+
+// alpha：閃爍的濃度，0 = 看不到，255 = 整個角色變成純色
+void drawSpriteFlash(PImage img, float x, float y, float w, float h, color col, int alpha, HashMap<PImage, PImage> cache) {
+  PImage flash = cache.get(img);
+  if (flash == null) {
+    flash = makeSilhouetteImage(img, col, alpha);
+    cache.put(img, flash);
+  }
+  image(flash, x, y, w, h);
+}
+
+// 做出和原圖同形狀的單色半透明圖：原圖不透明的地方塗上顏色，透明的地方維持透明
+PImage makeSilhouetteImage(PImage src, color col, int alpha) {
+  src.loadPixels();
+  PImage out = createImage(src.width, src.height, ARGB);
+  out.loadPixels();
+  int rgb = col & 0xFFFFFF;
+  boolean hasAlpha = src.format != RGB;
+  for (int i = 0; i < src.pixels.length; i++) {
+    int a = hasAlpha ? (src.pixels[i] >>> 24) : 255;
+    out.pixels[i] = ((a * alpha / 255) << 24) | rgb;
+  }
   out.updatePixels();
   return out;
 }
