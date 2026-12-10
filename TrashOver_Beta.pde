@@ -41,29 +41,32 @@ int enemyHP = 0;
 int enemyMaxHP = 0;
 
 // 繪圖模式：每次開啟遊戲時會跳出小視窗讓玩家選擇，並記住上次的選擇當作預設
-// P2D    ：用顯示卡繪圖，全螢幕（按 ESC 離開遊戲）。效能最好。
-// JAVA2D ：原本的 CPU 繪圖，開在螢幕正中間的視窗、可調整大小。P2D 無法全螢幕、黑畫面或當掉的電腦選這個。
+// P2D    ：用顯示卡繪圖，效能最好。固定大小的視窗（P2D 執行中改變視窗大小或全螢幕在部分電腦會出錯，所以不提供）。
+// JAVA2D ：原本的 CPU 繪圖，可拖曳調整視窗大小。P2D 黑畫面或當掉的電腦選這個。
+// 兩種模式開啟時都是螢幕正中間的視窗。
 boolean USE_P2D = true;                              // 由 askRenderMode() 在 settings() 裡決定
 final String RENDER_PREF_FILE = "render_mode.txt";   // 記住上次選擇的檔案（各人電腦各自一份，不進 git）
 final boolean ASK_RENDER_MODE = true;                // false = 不跳視窗，直接用上次的選擇（沒有紀錄時用 P2D）
-final boolean JAVA2D_START_MAXIMIZED = false;        // JAVA2D：false = 開啟時是螢幕正中間的視窗；true = 開啟時自動最大化
+final float WINDOW_SCREEN_RATIO = 0.8;               // 視窗佔螢幕的比例（維持 16:9）
+final boolean JAVA2D_START_MAXIMIZED = false;        // JAVA2D：true = 開啟時自動最大化
 
 void settings() {
   USE_P2D = askRenderMode();
+
+  // 視窗大小：螢幕的 80%，維持 16:9；取不到螢幕大小時用 1280×720
+  int winW = 1280, winH = 720;
+  try {
+    java.awt.Dimension screen = java.awt.Toolkit.getDefaultToolkit().getScreenSize();
+    float fit = min(screen.width * WINDOW_SCREEN_RATIO / 1280.0, screen.height * WINDOW_SCREEN_RATIO / 720.0);
+    winW = max(640, round(1280 * fit));
+    winH = max(360, round(720 * fit));
+  } catch (Exception e) {
+  }
+
   if (USE_P2D) {
-    fullScreen(P2D);   // P2D 在 Windows 上執行中改變視窗大小容易出現 GLException，所以一開始就全螢幕、不再改變大小
-    smooth(4);         // 反鋸齒等級提高（預設 2），文字與圖形邊緣更平滑
+    size(winW, winH, P2D);   // 固定大小的視窗，不使用全螢幕
+    smooth(4);               // 反鋸齒等級提高（預設 2），文字與圖形邊緣更平滑
   } else {
-    // JAVA2D：視窗大小取螢幕的 80%（維持 16:9），之後在 setup() 放到螢幕正中間
-    int winW = 1280, winH = 720;
-    try {
-      java.awt.Dimension screen = java.awt.Toolkit.getDefaultToolkit().getScreenSize();
-      float fit = min(screen.width * 0.8 / 1280.0, screen.height * 0.8 / 720.0);
-      winW = max(640, round(1280 * fit));
-      winH = max(360, round(720 * fit));
-    } catch (Exception e) {
-      // 取不到螢幕大小時用 1280×720
-    }
     size(winW, winH);
   }
 }
@@ -86,15 +89,26 @@ boolean askRenderMode() {
   // 2. 跳出選擇視窗（直接按 Enter 或關掉視窗 = 沿用上次的選擇）
   if (ASK_RENDER_MODE) {
     try {
-      String[] options = { "P2D（全螢幕）", "JAVA2D（視窗）" };
+      // 外觀：改用作業系統本身的視窗樣式與微軟正黑體，不用 Java 預設的舊式外觀
+      try {
+        javax.swing.UIManager.setLookAndFeel(javax.swing.UIManager.getSystemLookAndFeelClassName());
+      } catch (Exception e) {
+      }
+      java.awt.Font uiFont = new java.awt.Font("Microsoft JhengHei", java.awt.Font.PLAIN, 15);
+      javax.swing.UIManager.put("OptionPane.messageFont", uiFont);
+      javax.swing.UIManager.put("OptionPane.buttonFont", uiFont);
+
       String message =
-        "請選擇繪圖模式：\n\n" +
-        "P2D：使用顯示卡，全螢幕，畫面最流暢（建議）。按 ESC 離開遊戲。\n" +
-        "JAVA2D：一般視窗，可調整大小。P2D 無法全螢幕、黑畫面或當掉時請選這個。\n\n" +
-        "上次的選擇：" + (useP2D ? "P2D" : "JAVA2D");
+        "<html><div style='width:340px; padding:6px 4px'>" +
+        "<div style='font-size:16pt'><b>選擇繪圖模式</b></div><br>" +
+        "<b>P2D</b>　使用顯示卡，畫面最流暢（建議）<br>" +
+        "<b>JAVA2D</b>　相容模式，P2D 黑畫面或當掉時選這個<br><br>" +
+        "<span style='color:#777777'>上次的選擇：" + (useP2D ? "P2D" : "JAVA2D") + "　·　直接按 Enter 沿用</span>" +
+        "</div></html>";
+      String[] options = { "P2D", "JAVA2D" };
       int pick = javax.swing.JOptionPane.showOptionDialog(
-        null, message, "TrashOver - 繪圖模式",
-        javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.QUESTION_MESSAGE,
+        null, message, "TrashOver",
+        javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.PLAIN_MESSAGE,
         null, options, options[useP2D ? 0 : 1]);
       if (pick == 0) useP2D = true;
       else if (pick == 1) useP2D = false;
@@ -114,10 +128,11 @@ boolean askRenderMode() {
 
 void setup() {
   surface.setTitle("TrashOver");
+  // 視窗開在螢幕正中間（兩種模式都適用）
+  surface.setLocation((displayWidth - width) / 2, (displayHeight - height) / 2);
   if (!USE_P2D) {
-    // JAVA2D：允許拖曳調整視窗大小，開啟時放在螢幕正中間（這段寫法只適用 JAVA2D）
+    // JAVA2D：允許拖曳調整視窗大小（這段寫法只適用 JAVA2D；P2D 改變視窗大小容易出現 GLException）
     surface.setResizable(true);
-    surface.setLocation((displayWidth - width) / 2, (displayHeight - height) / 2);
     if (JAVA2D_START_MAXIMIZED) {
       java.awt.Frame frame = ((processing.awt.PSurfaceAWT.SmoothCanvas) surface.getNative()).getFrame();
       frame.setExtendedState(java.awt.Frame.MAXIMIZED_BOTH);
