@@ -1,0 +1,120 @@
+{
+  "random_events": [
+    {
+      "id": "evt_001",
+      "title": "[佔位事件 01] 洗衣機發現零錢",
+      "description": "文本組請在此填入隨機事件劇情內容...",
+      "choices": [
+        {
+          "text": "撿起零錢",
+          "result_text": "你撿到了一些零錢。",
+          "hp_change": 0,
+          "money_change": 15,
+          "give_random_item": null
+        },
+        {
+          "text": "離開此地",
+          "result_text": "你沒有理會那些錢，繼續前進。",
+          "hp_change": 0,
+          "money_change": 0,
+          "give_random_item": null
+        }
+      ]
+    },
+    {
+      "id": "evt_002",
+      "title": "[佔位事件 02] 不明液體",
+      "description": "文本組請在此填入隨機事件劇情內容...",
+      "choices": [
+        {
+          "text": "小心繞開",
+          "result_text": "你小心繞開了不明液體，沒有受傷。",
+          "hp_change": 0,
+          "money_change": 0,
+          "give_random_item": null
+        },
+        {
+          "text": "不小心踩到",
+          "result_text": "你踩到了陳年不明液體，精神受創！",
+          "hp_change": -10,
+          "money_change": 0,
+          "give_random_item": null
+        }
+      ]
+    },
+    {
+      "id": "evt_003",
+      "title": "[佔位事件 03] 遺留的清潔用品",
+      "description": "文本組請在此填入隨機事件劇情內容...",
+      "choices": [
+        {
+          "text": "拿取清潔用品",
+          "result_text": "你找到了一瓶酒精噴霧，感覺更安心了。",
+          "hp_change": 0,
+          "money_change": 0,
+          "give_random_item": "酒精濕紙巾"
+        },
+        {
+          "text": "沒興趣，離開",
+          "result_text": "你什麼都沒拿，繼續前進。",
+          "hp_change": 0,
+          "money_change": 0,
+          "give_random_item": null
+        }
+      ]
+    }
+  ],
+  "main_stories": [
+    {
+      "id": "story_001",
+      "title": "[佔位主線 01] 舍監的神秘筆記",
+      "description": "文本組請在此填入主線劇情內容...",
+      "choices": [
+        {
+          "text": "閱讀筆記",
+          "result_text": "你讀懂了宿舍淪陷的真相，決心更加堅定了！",
+          "hp_change": 0,
+          "money_change": 0,
+          "give_random_item": "酒精濕紙巾"
+        }
+      ]
+    },
+    {
+      "id": "story_002",
+      "title": "[佔位主線 02] 垃圾山背後的秘密",
+      "description": "文本組請在此填入主線劇情內容...",
+      "choices": [
+        {
+          "text": "深入調查",
+          "result_text": "你發現了更多關於宿舍神人的線索。",
+          "hp_change": 0,
+          "money_change": 10,
+          "give_random_item": null
+        }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "id": "item_wet_wipe",
+      "name": "酒精濕紙巾",
+      "description": "恢復 25 HP",
+      "type": "heal",
+      "value": 25
+    },
+    {
+      "id": "item_insecticide",
+      "name": "強力殺蟲劑",
+      "description": "對敵人造成 35 傷害",
+      "type": "damage",
+      "value": 35
+    },
+    {
+      "id": "item_energy_drink",
+      "name": "能量飲料",
+      "description": "本回合攻擊力 +10",
+      "type": "buff_attack",
+      "value": 10
+    }
+  ]
+}
