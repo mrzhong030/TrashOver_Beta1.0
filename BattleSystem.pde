@@ -236,7 +236,7 @@ void resetBattle() {
 }
 
 void drawBattleUI() {
-  drawSceneBackground(imgBgBattle, color(22, 24, 30), BG_DIM_BATTLE); // 戰鬥背景（缺圖時為原本的深色底）
+  drawSceneBackground(getBattleBackground(), color(22, 24, 30), BG_DIM_BATTLE); // 戰鬥背景：BOSS 戰可依樓層指定（缺圖時為原本的深色底）
 
   if (currentDialogue.equals("")) {
     currentDialogue = "* 「" + enemyName + "」擋住了你的去路！\n* 準備開始清理作業。";
@@ -425,7 +425,7 @@ void drawPlayerSprite(float x, float y, float w, float h) {
   PImage playerImg = getPlayerAttackFrame();            // 攻擊中：播放攻擊動畫格
   if (playerImg == null) playerImg = get("char_player"); // 其他時候：一般立繪
   if (playerImg != null) {
-    image(playerImg, x, y, w, h);
+    drawSpriteOutlined(playerImg, x, y, w, h, OUTLINE_PLAYER, outlineCachePlayer);   // 主角：白色外框
   } else {
     drawPlaceholder("PLAYER", x, y, w, h);
   }
@@ -440,7 +440,7 @@ void drawPlayerSprite(float x, float y, float w, float h) {
 void drawEnemySprite(float x, float y, float w, float h) {
   PImage enemyImg = getEnemyImage(enemyName);
   if (enemyImg != null) {
-    image(enemyImg, x, y, w, h);
+    drawSpriteOutlined(enemyImg, x, y, w, h, OUTLINE_ENEMY, outlineCacheEnemy);      // 敵人：紅色外框
   } else {
     drawPlaceholder("ENEMY", x, y, w, h);
   }

@@ -25,6 +25,24 @@ final int BG_DIM_BATTLE = 90;
 final int BG_DIM_MAP    = 0;
 final int BG_DIM_SHOP   = 90;
 
+// 各樓層 BOSS 戰專用的戰鬥背景：第 1 個 = 第 1 層 … 第 5 個 = 第 5 層
+// 把圖放進 data/ 後在這裡填檔名即可；多層可以填同一個檔名共用一張圖。
+// 填 "" 或檔案不存在時，那一層的 BOSS 戰沿用一般戰鬥背景（bg_battle_dorm.png）。
+String[] BOSS_BATTLE_BG_FILES = {
+  "bg_battle_boss1.png",
+  "bg_battle_boss2.png",
+  "bg_battle_boss3.png",
+  "bg_battle_boss4.png",
+  "bg_battle_boss5.png"
+};
+PImage[] imgBgBattleBoss = new PImage[BOSS_BATTLE_BG_FILES.length];
+
+// 戰鬥立繪外框：主角白色、敵人紅色
+final boolean SPRITE_OUTLINE = true;       // false = 關閉外框
+final int OUTLINE_PX = 6;                  // 外框粗細（以原圖像素計；立繪是 512×512，6 大約是畫面上 3~4 像素）
+final color OUTLINE_PLAYER = #FFFFFF;      // 主角外框顏色
+final color OUTLINE_ENEMY  = #E62828;      // 敵人外框顏色
+
 // 主角攻擊動畫：data/char_player_attack1.png ~ char_player_attack7.png
 final int PLAYER_ATTACK_FRAMES = 7;
 PImage[] imgPlayerAttack = new PImage[PLAYER_ATTACK_FRAMES];
@@ -85,6 +103,12 @@ void loadAll() {
   imgBgBattle = loadImageSafe("bg_battle_dorm.png");
   imgBgMap    = loadImageSafe("bg_map.png");
   imgBgShop   = loadImageSafe("bg_shop.png");
+
+  // 各樓層 BOSS 戰背景（沒填檔名的樓層直接跳過）
+  for (int i = 0; i < BOSS_BATTLE_BG_FILES.length; i++) {
+    String f = BOSS_BATTLE_BG_FILES[i];
+    imgBgBattleBoss[i] = (f == null || f.trim().isEmpty()) ? null : loadImageSafe(f.trim());
+  }
   
   assetsLoaded = true;
   println("AssetManager: 載入完成（缺失圖片將使用幾何佔位符）");
@@ -222,6 +246,117 @@ PImage getPlayerAttackFrame() {
   float progress = 1.0 - (float)animTimer / ANIM_DURATION;   // 0 -> 1
   int idx = constrain(int(progress * PLAYER_ATTACK_FRAMES), 0, PLAYER_ATTACK_FRAMES - 1);
   return imgPlayerAttack[idx];
+}
+
+// 取得這場戰鬥要用的背景：BOSS 戰且該樓層有指定背景時用它，其餘用一般戰鬥背景
+PImage getBattleBackground() {
+  if (currentNode != null && currentNode.type.equals("BOSS")
+      && currentFloor >= 1 && currentFloor <= imgBgBattleBoss.length
+      && imgBgBattleBoss[currentFloor - 1] != null) {
+    return imgBgBattleBoss[currentFloor - 1];
+  }
+  return imgBgBattle;
+}
+
+// ============================================
+// 戰鬥立繪外框
+// 每張立繪只在第一次用到時計算一次「加好外框的圖」並存起來，之後每幀直接畫那張圖，不影響效能。
+// ============================================
+final int OUTLINE_PAD = OUTLINE_PX + 2;    // 外框會超出原圖範圍，所以四周多留一圈空間
+HashMap<PImage, PImage> outlineCachePlayer = new HashMap<PImage, PImage>();
+HashMap<PImage, PImage> outlineCacheEnemy  = new HashMap<PImage, PImage>();
+
+// 在 (x, y, w, h) 畫立繪並加上外框（位置與大小和原本的 image(img, x, y, w, h) 完全相同，外框畫在外圍）
+void drawSpriteOutlined(PImage img, float x, float y, float w, float h, color col, HashMap<PImage, PImage> cache) {
+  if (!SPRITE_OUTLINE) { image(img, x, y, w, h); return; }
+  PImage outlined = cache.get(img);
+  if (outlined == null) {
+    outlined = makeOutlinedImage(img, col);
+    cache.put(img, outlined);
+  }
+  if (outlined == img) { image(img, x, y, w, h); return; }   // 沒有透明區域的圖不加外框
+  float px = OUTLINE_PAD * w / img.width;
+  float py = OUTLINE_PAD * h / img.height;
+  image(outlined, x - px, y - py, w + px * 2, h + py * 2);
+}
+
+PImage makeOutlinedImage(PImage src, color col) {
+  src.loadPixels();
+  int[] px = buildOutlinePixels(src.pixels, src.width, src.height, src.format != RGB, OUTLINE_PAD, OUTLINE_PX, col);
+  if (px == null) return src;
+  PImage out = createImage(src.width + OUTLINE_PAD * 2, src.height + OUTLINE_PAD * 2, ARGB);
+  out.loadPixels();
+  arrayCopy(px, out.pixels);
+  out.updatePixels();
+  return out;
+}
+
+// 核心演算法（只處理像素陣列）：回傳加上外框後的像素（大小為 (w+2*pad)×(h+2*pad)）；
+// 圖片完全沒有透明區域時回傳 null（代表不需要外框）。
+// 做法：先算出每個透明像素「離角色最近的距離」，距離在 thick 以內的就塗上外框色，再把原圖疊在上面。
+int[] buildOutlinePixels(int[] src, int w, int h, boolean hasAlpha, int pad, int thick, int col) {
+  if (!hasAlpha) return null;
+  int W = w + pad * 2, H = h + pad * 2;
+  int BIG = 1 << 20;
+  int[] dist = new int[W * H];
+  boolean anyClear = false;
+  for (int i = 0; i < dist.length; i++) dist[i] = BIG;
+  for (int y = 0; y < h; y++) {
+    for (int x = 0; x < w; x++) {
+      if ((src[y * w + x] >>> 24) >= 128) dist[(y + pad) * W + (x + pad)] = 0;
+      else anyClear = true;
+    }
+  }
+  if (!anyClear) return null;
+
+  // 兩次掃描的距離轉換（直向、橫向一步算 3，斜向一步算 4，外框轉角會是圓的）
+  for (int y = 0; y < H; y++) {
+    for (int x = 0; x < W; x++) {
+      int i = y * W + x, d = dist[i];
+      if (d == 0) continue;
+      if (x > 0) d = min(d, dist[i - 1] + 3);
+      if (y > 0) {
+        d = min(d, dist[i - W] + 3);
+        if (x > 0) d = min(d, dist[i - W - 1] + 4);
+        if (x < W - 1) d = min(d, dist[i - W + 1] + 4);
+      }
+      dist[i] = d;
+    }
+  }
+  for (int y = H - 1; y >= 0; y--) {
+    for (int x = W - 1; x >= 0; x--) {
+      int i = y * W + x, d = dist[i];
+      if (d == 0) continue;
+      if (x < W - 1) d = min(d, dist[i + 1] + 3);
+      if (y < H - 1) {
+        d = min(d, dist[i + W] + 3);
+        if (x < W - 1) d = min(d, dist[i + W + 1] + 4);
+        if (x > 0) d = min(d, dist[i + W - 1] + 4);
+      }
+      dist[i] = d;
+    }
+  }
+
+  int cr = (col >> 16) & 0xFF, cg = (col >> 8) & 0xFF, cb = col & 0xFF;
+  int[] out = new int[W * H];
+  for (int y = 0; y < H; y++) {
+    for (int x = 0; x < W; x++) {
+      int i = y * W + x;
+      // 外框在這個像素的濃度（0~1）；最外緣漸淡，避免鋸齒
+      float cov = constrain((thick * 3 - dist[i]) / 3.0 + 0.5, 0, 1);
+      int sx = x - pad, sy = y - pad;
+      int s = (sx >= 0 && sx < w && sy >= 0 && sy < h) ? src[sy * w + sx] : 0;
+      float sa = (s >>> 24) / 255.0;
+      float oa = sa + cov * (1 - sa);                 // 原圖疊在外框上面
+      if (oa <= 0) { out[i] = 0; continue; }
+      float k = cov * (1 - sa);
+      int r = round((((s >> 16) & 0xFF) * sa + cr * k) / oa);
+      int g = round((((s >> 8) & 0xFF) * sa + cg * k) / oa);
+      int b = round(((s & 0xFF) * sa + cb * k) / oa);
+      out[i] = (round(oa * 255) << 24) | (r << 16) | (g << 8) | b;
+    }
+  }
+  return out;
 }
 
 // 繪製場景背景（範圍：狀態列以下的整個畫面）
