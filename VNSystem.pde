@@ -3,6 +3,7 @@
 // 支援：全螢幕背景、左右角色立繪、打字機逐字特效、點擊快轉、選項分支、音樂音效指令
 // 支援：劇情畫面整體亮度 (背景 + 角色一起調；0.0 全黑 <-> 1.0 正常 <-> 2.0 白光過曝)
 // 支援：進入時間 (0 = 馬上)、跳句直接完成未完成動畫、離開劇情自動恢復 1.0、字幕格不受影響
+// 支援：結尾劇情 (vnGoToEnding == true) 播完後跳轉至「THE END?」通關畫面
 // ============================================
 
 class VNLine {
@@ -171,7 +172,7 @@ void startVisualNovel(JSONObject storyObj, boolean isPrologue) {
   startVisualNovel(storyObj, isPrologue, false);
 }
 
-// 完整版（goToEnding = true 時，播完該段劇情會切到 gameState = 4 結局畫面）
+// 完整版（goToEnding = true 時，播完該段劇情會切到 STATE_THE_END「THE END?」通關畫面）
 void startVisualNovel(JSONObject storyObj, boolean isPrologue, boolean goToEnding) {
   clearScriptCustomAudio();
   resetVNBrightness(1.0);
@@ -506,9 +507,7 @@ void finishVisualNovel(String resultMsg) {
 
   if (vnGoToEnding) {
     vnGoToEnding = false;
-    gameState = 4; // 播完最終劇情後進入勝利結局彈窗
-    currentEventTitle = "宿舍淨化成功！";
-    currentEventDesc = "你擊敗了所有樓層的污染源，宿舍終於重見天日。";
+    openTheEndScreen(); // 播完最終劇情後進入「THE END?」通關畫面
   } else {
     gameState = 0; // 序章或一般樓層劇情結束後回到地圖
   }
