@@ -3,6 +3,7 @@
 // 1. 隨機事件讀取：data/random_events.txt
 // 2. 主線劇情讀取：data/main_stories.txt
 // 3. 道具定義保留讀取：data/story_data.json（供戰鬥與商店共用）
+// 支援：文本控制劇情畫面亮度（第 7 欄亮度 0.0~2.0、第 8 欄進入時間秒；美術組圖檔與文本組欄位皆已預留）
 // ============================================
 
 JSONObject storyData;
@@ -116,6 +117,9 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
       String prevDesc = currObj.getString("description");
       currObj.setString("description", prevDesc.isEmpty() ? val : (prevDesc + "\n" + val));
     } else if (key.equals("對話") || key.equalsIgnoreCase("DIALOGUE")) {
+      // 格式：對話: 說話者 | 台詞 | 背景 | 左立繪 | 右立繪 | 高亮 | 亮度(0.0~2.0) | 進入時間(秒)
+      // 美術組預留：第 3~5 欄填入背景與左右立繪檔名（缺圖會自動退回佔位符）
+      // 文本組預留：第 7 欄亮度（留空沿用前一句，0.0 黑屏 ~ 1.0 正常 ~ 2.0 白光過曝）；第 8 欄進入時間（0 或留空＝馬上）
       String[] parts = split(val, '|');
       JSONArray dArr = currObj.isNull("dialogues") ? new JSONArray() : currObj.getJSONArray("dialogues");
       JSONObject dObj = new JSONObject();
@@ -126,6 +130,18 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
       dObj.setString("left", parts.length > 3 ? parts[3].trim() : "");
       dObj.setString("right", parts.length > 4 ? parts[4].trim() : "");
       dObj.setString("focus", parts.length > 5 ? normalizeVNFocus(parts[5]) : "N");
+
+      float bgBright = -1.0; // -1 表示未指定，沿用上一句亮度
+      float bgFade = 0.0;    // 0 表示馬上切換
+      if (parts.length > 6 && !parts[6].trim().isEmpty()) {
+        bgBright = parseSafeFloat(parts[6], -1.0);
+      }
+      if (parts.length > 7 && !parts[7].trim().isEmpty()) {
+        bgFade = max(0.0, parseSafeFloat(parts[7], 0.0));
+      }
+      dObj.setFloat("bgBrightness", bgBright);
+      dObj.setFloat("bgFadeTime", bgFade);
+
       dArr.append(dObj);
       currObj.setJSONArray("dialogues", dArr);
     } else if (key.equals("選項") || key.equalsIgnoreCase("CHOICE")) {
@@ -251,6 +267,14 @@ int parseSafeInt(String s) {
   }
 }
 
+float parseSafeFloat(String s, float fallback) {
+  try {
+    return Float.parseFloat(s.trim());
+  } catch (Exception e) {
+    return fallback;
+  }
+}
+
 String normalizeVNFocus(String raw) {
   if (raw == null) return "N";
   String f = raw.trim().toUpperCase();
@@ -283,7 +307,6 @@ void initDefaultRandomEvent() {
 }
 
 void initDefaultMainStory() {
-  // 1. 序章（播完進入第 0 層教學戰鬥）
   JSONObject prologue = new JSONObject();
   prologue.setString("id", "story_0");
   prologue.setString("title", "[預設序章] 宿舍淨化作戰開端");
@@ -296,6 +319,8 @@ void initDefaultMainStory() {
   p1.setString("bg", "bg_vn_dorm_hall.png");
   p1.setString("left", "");
   p1.setString("right", "");
+  p1.setFloat("bgBrightness", 1.0);
+  p1.setFloat("bgFadeTime", 0.0);
   pArr.append(p1);
 
   JSONObject p2 = new JSONObject();
@@ -304,6 +329,8 @@ void initDefaultMainStory() {
   p2.setString("bg", "bg_vn_dorm_hall.png");
   p2.setString("left", "vn_player_normal.png");
   p2.setString("right", "");
+  p2.setFloat("bgBrightness", -1.0);
+  p2.setFloat("bgFadeTime", 0.0);
   pArr.append(p2);
 
   prologue.setJSONArray("dialogues", pArr);
@@ -312,7 +339,6 @@ void initDefaultMainStory() {
   prologue.setJSONArray("choices", pc);
   mainStories.add(prologue);
 
-  // 2. 第 1 ~ 5 層：起點進場劇情（story_X_start）與 Boss 前劇情（story_X）
   for (int f = 1; f <= 5; f++) {
     JSONObject startSt = new JSONObject();
     startSt.setString("id", "story_" + f + "_start");
@@ -333,7 +359,6 @@ void initDefaultMainStory() {
     mainStories.add(st);
   }
 
-  // 3. 最終結局劇情
   JSONObject endingStory = new JSONObject();
   endingStory.setString("id", "story_ending");
   endingStory.setString("title", "[預設最終章] 宿舍和平降臨");
@@ -346,6 +371,8 @@ void initDefaultMainStory() {
   ed1.setString("bg", "bg_vn_dorm_hall.png");
   ed1.setString("left", "");
   ed1.setString("right", "");
+  ed1.setFloat("bgBrightness", 1.0);
+  ed1.setFloat("bgFadeTime", 0.0);
   endDialogues.append(ed1);
 
   JSONObject ed2 = new JSONObject();
@@ -354,6 +381,8 @@ void initDefaultMainStory() {
   ed2.setString("bg", "bg_vn_dorm_hall.png");
   ed2.setString("left", "vn_player_normal.png");
   ed2.setString("right", "");
+  ed2.setFloat("bgBrightness", -1.0);
+  ed2.setFloat("bgFadeTime", 0.0);
   endDialogues.append(ed2);
 
   endingStory.setJSONArray("dialogues", endDialogues);
