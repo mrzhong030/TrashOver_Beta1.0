@@ -26,8 +26,8 @@ boolean godMode = false; // 開發者無敵模式
 String cheatInputBuffer = "";
 String statusLog = "點擊發亮的相鄰節點開始痛扁敵人 6767！";
 
-// 樓層系統
-int currentFloor = 1;
+// 樓層系統（0 = 教學層，1~4 = 正式樓層，5 = 隱藏最終層）
+int currentFloor = 0;
 int totalFloors = 5;
 
 // 當前房間資訊
@@ -72,9 +72,7 @@ void settings() {
 }
 
 // 開場的繪圖模式選擇視窗。回傳 true = P2D，false = JAVA2D。
-// 繪圖模式必須在視窗建立前決定，遊戲執行中無法切換，所以放在最一開始問。
 boolean askRenderMode() {
-  // 1. 讀取上次的選擇（沒有紀錄就預設 P2D）
   boolean useP2D = true;
   java.io.File pref = new java.io.File(sketchPath(RENDER_PREF_FILE));
   try {
@@ -86,10 +84,8 @@ boolean askRenderMode() {
     println("讀取 " + RENDER_PREF_FILE + " 失敗，使用預設的 P2D");
   }
 
-  // 2. 跳出選擇視窗（直接按 Enter 或關掉視窗 = 沿用上次的選擇）
   if (ASK_RENDER_MODE) {
     try {
-      // 外觀：改用作業系統本身的視窗樣式與微軟正黑體，不用 Java 預設的舊式外觀
       try {
         javax.swing.UIManager.setLookAndFeel(javax.swing.UIManager.getSystemLookAndFeelClassName());
       } catch (Exception e) {
@@ -101,9 +97,9 @@ boolean askRenderMode() {
       String message =
         "<html><div style='width:340px; padding:6px 4px'>" +
         "<div style='font-size:16pt'><b>選擇繪圖模式</b></div><br>" +
-        "<b>P2D</b>　使用顯示卡，畫面最流暢（建議）<br>" +
-        "<b>JAVA2D</b>　相容模式，P2D 黑畫面或當掉時選這個<br><br>" +
-        "<span style='color:#777777'>上次的選擇：" + (useP2D ? "P2D" : "JAVA2D") + "　·　直接按 Enter 沿用</span>" +
+        "<b>P2D</b> 使用顯示卡，畫面最流暢（建議）<br>" +
+        "<b>JAVA2D</b> 相容模式，P2D 黑畫面或當掉時選這個<br><br>" +
+        "<span style='color:#777777'>上次的選擇：" + (useP2D ? "P2D" : "JAVA2D") + " · 直接按 Enter 沿用</span>" +
         "</div></html>";
       String[] options = { "P2D", "JAVA2D" };
       int pick = javax.swing.JOptionPane.showOptionDialog(
@@ -117,7 +113,6 @@ boolean askRenderMode() {
     }
   }
 
-  // 3. 記住這次的選擇
   try {
     java.nio.file.Files.write(pref.toPath(), (useP2D ? "P2D" : "JAVA2D").getBytes("UTF-8"));
   } catch (Exception e) {
@@ -128,10 +123,8 @@ boolean askRenderMode() {
 
 void setup() {
   surface.setTitle("TrashOver");
-  // 視窗開在螢幕正中間（兩種模式都適用）
   surface.setLocation((displayWidth - width) / 2, (displayHeight - height) / 2);
   if (!USE_P2D) {
-    // JAVA2D：允許拖曳調整視窗大小（這段寫法只適用 JAVA2D；P2D 改變視窗大小容易出現 GLException）
     surface.setResizable(true);
     if (JAVA2D_START_MAXIMIZED) {
       java.awt.Frame frame = ((processing.awt.PSurfaceAWT.SmoothCanvas) surface.getNative()).getFrame();
@@ -139,15 +132,15 @@ void setup() {
     }
   }
 
-  // P2D 會以字型「建立時的大小」為底圖再縮放，小字型畫大字會糊，所以 P2D 用 48 號建立（程式中最大字為 44 號）
   textFont(createFont("Microsoft JhengHei", USE_P2D ? 48 : 22));
   initAudioSystem();
   loadAll();
   loadMainMenuAssets();
   loadStoryData();
-  generateFloorMap(1);
+  currentFloor = 0;
+  generateFloorMap(0);
   initPlayerInventory();
-  openMainMenu(); // 開啟遊戲先進封面；按「開始遊戲」後才播放序章視覺小說
+  openMainMenu(); // 開啟遊戲先進封面；按「開始遊戲」後才播放序章視覺小說，播完進入第 0 層
 }
 
 // 穩定的 16:9 等比例縮放與置中反推
@@ -163,7 +156,6 @@ void draw() {
   updateViewportTransform();
   syncBGMState();
 
-  // 外部邊框底色（與頂部狀態列同色系）
   background(24, 26, 32);
 
   pushMatrix();
@@ -177,13 +169,13 @@ void draw() {
 
   // 2. 繪製地圖與房間彈窗
   if (gameState == STATE_MAIN_MENU) {
-    drawMainMenu(); // 封面：蓋滿整個畫面，不顯示上方狀態列
+    drawMainMenu();
   } else if (gameState == 0) {
     drawMap();
   } else if (gameState == 5) {
-    drawVisualNovelUI(); // 獨立視覺小說全畫面 UI
+    drawVisualNovelUI();
   } else if (gameState == 1 || gameState == 3) {
-    drawRoomPopup(); // 戰鬥、商店是全畫面介面，會完全蓋住地圖，所以不再先畫地圖（大幅減少卡頓）
+    drawRoomPopup();
   } else {
     drawMap();
     fill(0, 0, 0, 150);
@@ -191,19 +183,19 @@ void draw() {
     drawRoomPopup();
   }
 
-  // 3. 在縮放矩陣內最後繪製頂部狀態列（高度 80px，比例一致且蓋住上方溢出）
+  // 3. 頂部狀態列
   if (gameState != STATE_MAIN_MENU) drawTopUI();
 
   // 畫背包系統與音訊設定按鈕／面板
   drawBackpackOverlay();
   drawAudioSettingsOverlay();
 
-  // ESC 暫停選單（蓋在所有東西上面）
+  // ESC 暫停選單
   drawPauseMenu();
 
   popMatrix();
 
-  // 4. 用左右兩側實心遮罩蓋住橫向捲動超出 1920 寬度的地圖元素
+  // 4. 左右兩側實心遮罩
   if (offsetX > 0) {
     fill(24, 26, 32);
     noStroke();
@@ -279,14 +271,13 @@ void mouseWheel(MouseEvent event) {
 }
 
 void keyPressed() {
-  // 攔截 ESC：Processing 預設按 ESC 會直接關閉遊戲，把 key 改成 0 就不會關閉，改成開啟暫停選單
   if (key == ESC) {
     key = 0;
     handleEscKey();
     return;
   }
-  if (key == CODED) return; // 忽略 Shift / Ctrl / 方向鍵等控制鍵
-  if (pauseMenuOpen || gameState == STATE_MAIN_MENU) return; // 暫停中或封面上不處理其他按鍵
+  if (key == CODED) return;
+  if (pauseMenuOpen || gameState == STATE_MAIN_MENU) return;
   handleBackpackKey();
   char c = Character.toLowerCase(key);
   if (c >= 'a' && c <= 'z') {
@@ -303,7 +294,6 @@ void keyPressed() {
 }
 
 void activateDevCheat() {
-  // 1. 將「開發者之劍」加入戰鬥背包（若已有則確保數量至少為 1）
   boolean hasSword = false;
   for (Item it : playerInventory) {
     if (it.id.equals("item_dev_sword")) {

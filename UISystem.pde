@@ -12,6 +12,7 @@ void drawTopUI() {
   textAlign(LEFT, CENTER);
   String hpLabel = godMode ? "HP: ∞ (無敵)" : ("HP: " + playerHP + "/" + maxHP);
   text(hpLabel, 40, 40);
+
   // 能量文字與迷你能量條
   fill(100, 210, 255);
   text("能量: " + playerEnergy + "/" + maxEnergy, 260, 26);
@@ -28,13 +29,12 @@ void drawTopUI() {
 
   fill(255);
   text("回收金: $" + money, 495, 40);
-  if (currentFloor < 5)
-  {
-      text("第 " + currentFloor + " / 4層", 715, 40);
-  }
-  else
-  {
-      text("第???/ 4層 ", 715, 40);
+  if (currentFloor == 0) {
+    text("第 0 層 (教學)", 715, 40);
+  } else if (currentFloor < 5) {
+    text("第 " + currentFloor + " / 4 層", 715, 40);
+  } else {
+    text("第 ??? / 4 層", 715, 40);
   }
 
   fill(255, 220, 100);
@@ -57,15 +57,14 @@ void drawButton(String label, float x, float y, float w, float h) {
 }
 
 void drawRoomPopup() {
-  if (gameState == 1) { // 戰鬥模式 - 全畫面 Undertale 風格介面
+  if (gameState == 1) {
     drawBattleUI();
     return;
-  } else if (gameState == 3) { // 商店模式 - 全畫面明日方舟肉鴿商店介面
+  } else if (gameState == 3) {
     drawShopUI();
     return;
   }
 
-  // 事件 / 劇情 / 結局彈窗（1080p 放大版）
   float popupW = 860;
   float popupH = 540;
   float centerY = GAME_H / 2 + 30;
@@ -77,7 +76,7 @@ void drawRoomPopup() {
   rect(GAME_W/2, centerY, popupW, popupH, 18);
   rectMode(CORNER);
 
-  if (gameState == 2 && eventResultShown) { // 事件結果視窗
+  if (gameState == 2 && eventResultShown) {
     fill(30);
     textAlign(CENTER, TOP);
     textSize(34);
@@ -105,9 +104,9 @@ void drawRoomPopup() {
   textAlign(CENTER, TOP);
   text(currentEventDesc, GAME_W/2 - (popupW - 120)/2, centerY - popupH/2 + 115, popupW - 120, 150);
 
-  if (gameState == 2) { // 事件/劇情介面
+  if (gameState == 2) {
     drawEventChoices(centerY + 75);
-  } else if (gameState == 4) { // 結局介面
+  } else if (gameState == 4) {
     drawButton("重新挑戰", GAME_W/2 - 130, centerY + 110, 260, 65);
   }
 }
@@ -179,16 +178,16 @@ void handleEventMousePressed() {
   }
 }
 
-// 完整重置回到第 1 層（死亡重開或重頭開始皆可呼叫）
+// 完整重置回到第 0 層（死亡重開或重頭開始皆可呼叫）
 void restartNewRun() {
-  currentFloor = 1;
+  currentFloor = 0;
   maxHP = 70;
   playerHP = maxHP;
   maxEnergy = 100;
   playerEnergy = maxEnergy;
   money = 20;
 
-  // 重置背包道具與分頁／面板狀態（不繼承上一局道具或開發者之劍）
+  // 重置背包道具與分頁／面板狀態
   initPlayerInventory();
   backpackOpen = false;
   backpackPage = 0;
@@ -201,12 +200,12 @@ void restartNewRun() {
   currentEventChoices = null;
   statusLog = "點擊發亮的相鄰節點開始痛扁敵人 6767！";
 
-  // 清除作弊與無敵狀態、重置戰鬥與第 1 層地圖
+  // 清除作弊與無敵狀態、重置戰鬥與第 0 層地圖
   godMode = false;
   cheatInputBuffer = "";
   resetBattle();
-  generateFloorMap(1);
-  startVisualNovel(getMainStory("story_0"), true); // 會把 gameState 設為 5 並播放序章
+  generateFloorMap(0);
+  startVisualNovel(getMainStory("story_0"), true); // 播完序章後進入第 0 層地圖
 }
 
 void handleEndingMousePressed() {
