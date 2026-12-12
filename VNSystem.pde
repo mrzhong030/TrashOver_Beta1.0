@@ -1,12 +1,18 @@
 // ============================================
 // VNSystem.pde - 獨立視覺小說演出系統（序章 & 主線專用）
-// 支援：全螢幕背景、左右角色立繪、打字機逐字特效、點擊快轉、選項分支與音樂音效指令
+// 支援：全螢幕背景、左右角色立繪、打字機逐字特效、點擊快轉、選項分支、音樂音效指令
+// 支援：劇情畫面整體亮度 (背景 + 角色一起調；0.0 全黑 <-> 1.0 正常 <-> 2.0 白光過曝)
+// 支援：進入時間 (0 = 馬上)、跳句直接完成未完成動畫、離開劇情自動恢復 1.0、字幕格不受影響
 // ============================================
 
 class VNLine {
   String cmdType; // "DIALOGUE" 或 "AUDIO"
   String speaker, text, bgKey, leftKey, rightKey;
   String focus;
+
+  // 文本控制劇情畫面亮度欄位（bgBrightness < 0 表示沿用上一句；bgFadeTime <= 0 表示馬上）
+  float bgBrightness;
+  float bgFadeTime;
 
   // 音樂／音效指令欄位
   String audioKind;   // "BGM" 或 "SFX"
@@ -15,7 +21,7 @@ class VNLine {
   float audioVolume;  // -1 表示沿用目前音量
   boolean audioLoop;
 
-  VNLine(String speaker, String text, String bgKey, String leftKey, String rightKey, String focus) {
+  VNLine(String speaker, String text, String bgKey, String leftKey, String rightKey, String focus, float bgBrightness, float bgFadeTime) {
     this.cmdType = "DIALOGUE";
     this.speaker = speaker;
     this.text = text;
@@ -23,6 +29,8 @@ class VNLine {
     this.leftKey = leftKey;
     this.rightKey = rightKey;
     this.focus = focus;
+    this.bgBrightness = bgBrightness;
+    this.bgFadeTime = bgFadeTime;
   }
 
   VNLine(String audioKind, String audioFile, String audioAction, float audioVolume, boolean audioLoop) {
@@ -38,6 +46,116 @@ class VNLine {
     this.leftKey = "";
     this.rightKey = "";
     this.focus = "N";
+    this.bgBrightness = -1.0;
+    this.bgFadeTime = 0.0;
+  }
+}
+
+// ============================================
+// 劇情畫面整體亮度控制（0.0 全黑 <-> 1.0 原亮 <-> 2.0 白光過曝）
+// 只覆蓋「背景＋角色立繪」區域，字幕格與文字維持正常；離開劇情自動恢復 1.0
+// 美術組預留：目前以黑/白遮罩層呈現，後續若要改濾鏡或特效可接在 drawVNSceneBrightnessOverlay()
+// ============================================
+final float VN_MIN_BRIGHT = 0.0;
+final float VN_MAX_BRIGHT = 2.0;
+
+float vnCurrBright = 1.0;
+float vnStartBright = 1.0;
+float vnTargetBright = 1.0;
+float vnBrightDuration = 0.0;
+float vnBrightElapsed = 0.0;
+boolean vnBrightFading = false;
+int vnBrightLastMillis = 0;
+
+void resetVNBrightness(float initialBright) {
+  vnCurrBright = constrain(initialBright, VN_MIN_BRIGHT, VN_MAX_BRIGHT);
+  vnStartBright = vnCurrBright;
+  vnTargetBright = vnCurrBright;
+  vnBrightDuration = 0.0;
+  vnBrightElapsed = 0.0;
+  vnBrightFading = false;
+  vnBrightLastMillis = millis();
+}
+
+// 切到下一句、快轉或跳過演出時，立刻把上一句還沒跑完的亮度漸變直接完成
+void finishVNBrightnessNow() {
+  if (vnBrightFading) {
+    vnCurrBright = vnTargetBright;
+    vnStartBright = vnTargetBright;
+    vnBrightElapsed = vnBrightDuration;
+    vnBrightFading = false;
+  }
+}
+
+// 套用該句的亮度指令：targetBright < 0 沿用上一句；fadeSec <= 0 馬上切換
+void setVNBrightnessCommand(float targetBright, float fadeSec) {
+  finishVNBrightnessNow();
+  if (targetBright < 0) return;
+
+  float clamped = constrain(targetBright, VN_MIN_BRIGHT, VN_MAX_BRIGHT);
+  if (fadeSec <= 0.001) {
+    vnCurrBright = clamped;
+    vnStartBright = clamped;
+    vnTargetBright = clamped;
+    vnBrightDuration = 0.0;
+    vnBrightElapsed = 0.0;
+    vnBrightFading = false;
+  } else {
+    vnStartBright = vnCurrBright;
+    vnTargetBright = clamped;
+    vnBrightDuration = fadeSec;
+    vnBrightElapsed = 0.0;
+    vnBrightFading = true;
+    vnBrightLastMillis = millis();
+  }
+}
+
+void updateVNBrightness() {
+  int now = millis();
+  if (vnBrightLastMillis == 0) vnBrightLastMillis = now;
+  float dt = max(0, (now - vnBrightLastMillis) / 1000.0);
+  vnBrightLastMillis = now;
+
+  if (!vnBrightFading) return;
+  vnBrightElapsed += dt;
+  if (vnBrightElapsed >= vnBrightDuration) {
+    vnCurrBright = vnTargetBright;
+    vnBrightFading = false;
+  } else {
+    float t = constrain(vnBrightElapsed / vnBrightDuration, 0.0, 1.0);
+    float smoothT = t * t * (3.0 - 2.0 * t);
+    vnCurrBright = lerp(vnStartBright, vnTargetBright, smoothT);
+  }
+}
+
+// 只套用在劇情畫面（背景與角色立繪），字幕格與台詞在之後繪製，維持正常亮度
+void drawVNSceneBrightnessOverlay() {
+  updateVNBrightness();
+  float b = constrain(vnCurrBright, VN_MIN_BRIGHT, VN_MAX_BRIGHT);
+  if (abs(b - 1.0) <= 0.001) return;
+
+  pushStyle();
+  noStroke();
+  if (b < 1.0) {
+    // 0.0 ~ 1.0：變暗／全黑（0.0 為全黑 255）
+    float darkAlpha = (1.0 - b) * 255.0;
+    fill(0, 0, 0, darkAlpha);
+  } else {
+    // 1.0 ~ 2.0：變亮／白光過曝（2.0 為全白 255）
+    float lightAlpha = (b - 1.0) * 255.0;
+    fill(255, 255, 255, lightAlpha);
+  }
+  rect(0, 80, GAME_W, GAME_H - 80);
+  popStyle();
+}
+
+// 當 vnIndex 指向（或經過）對話行時，觸發該句的畫面亮度設定
+void applyBrightnessForCurrentDialogue() {
+  if (vnScript.size() == 0) return;
+  int idx = constrain(vnIndex, 0, vnScript.size() - 1);
+  VNLine line = vnScript.get(idx);
+  if ("DIALOGUE".equals(line.cmdType)) {
+    setVNBrightnessCommand(line.bgBrightness, line.bgFadeTime);
   }
 }
 
@@ -56,6 +174,7 @@ void startVisualNovel(JSONObject storyObj, boolean isPrologue) {
 // 完整版（goToEnding = true 時，播完該段劇情會切到 gameState = 4 結局畫面）
 void startVisualNovel(JSONObject storyObj, boolean isPrologue, boolean goToEnding) {
   clearScriptCustomAudio();
+  resetVNBrightness(1.0);
   vnScript.clear();
   vnIndex = 0;
   vnCharProgress = 0;
@@ -80,13 +199,17 @@ void startVisualNovel(JSONObject storyObj, boolean isPrologue, boolean goToEndin
             d.getBoolean("audioLoop")
           ));
         } else {
+          float bVal = d.isNull("bgBrightness") ? -1.0 : d.getFloat("bgBrightness");
+          float fVal = d.isNull("bgFadeTime")   ?  0.0 : d.getFloat("bgFadeTime");
           vnScript.add(new VNLine(
             d.getString("speaker"),
             d.getString("text"),
             d.getString("bg"),
             d.getString("left"),
             d.getString("right"),
-            d.isNull("focus") ? "N" : normalizeVNFocus(d.getString("focus"))
+            d.isNull("focus") ? "N" : normalizeVNFocus(d.getString("focus")),
+            bVal,
+            fVal
           ));
         }
       }
@@ -94,16 +217,17 @@ void startVisualNovel(JSONObject storyObj, boolean isPrologue, boolean goToEndin
 
     if (vnScript.size() == 0) {
       String desc = storyObj.isNull("description") ? "劇情載入中..." : storyObj.getString("description");
-      vnScript.add(new VNLine("旁白", desc, "bg_vn_dorm_hall", "vn_player_normal", "", "L"));
+      vnScript.add(new VNLine("旁白", desc, "bg_vn_dorm_hall", "vn_player_normal", "", "L", 1.0, 0.0));
     }
   } else {
     vnTitle = isPrologue ? "序章宿舍淨化作戰" : "主線劇情";
-    vnScript.add(new VNLine("旁白", "（文本組尚未填寫此段劇情，點擊畫面繼續）", "bg_vn_dorm_hall", "vn_player_normal", "", "L"));
+    vnScript.add(new VNLine("旁白", "（文本組尚未填寫此段劇情，點擊畫面繼續）", "bg_vn_dorm_hall", "vn_player_normal", "", "L", 1.0, 0.0));
     vnChoices = null;
   }
 
   gameState = 5;
   processLeadingAudioCommands();
+  applyBrightnessForCurrentDialogue();
 }
 
 // 遇到音樂／音效指令時立即執行並自動推進到下一句對話
@@ -162,6 +286,7 @@ VNLine getDisplayVNLine() {
 
 void drawVisualNovelUI() {
   if (vnScript.size() == 0) {
+    resetVNBrightness(1.0);
     gameState = 0;
     return;
   }
@@ -192,6 +317,9 @@ void drawVisualNovelUI() {
     drawVNCharacter(curr.rightKey, GAME_W - sideMargin - charMaxW, charBottomY - charMaxH, charMaxW, charMaxH, rightLit);
   }
 
+  // 2.5 只對「劇情畫面（背景＋角色立繪）」套用亮度濾鏡；字幕格與文字在下方繪製，維持正常亮度
+  drawVNSceneBrightnessOverlay();
+
   // 3. 頂部章節標題條 + 右上角「跳過劇情」按鈕
   noStroke();
   fill(15, 18, 25, 200);
@@ -203,7 +331,7 @@ void drawVisualNovelUI() {
 
   drawUTButton("跳過演出 ", GAME_W - 240, 105, 200, 54, color(160));
 
-  // 4. 下方視覺小說專用對話框
+  // 4. 下方視覺小說專用對話框（字幕格與文字不受畫面亮度影響）
   float boxX = 110;
   float boxY = 720;
   float boxW = GAME_W - 220;
@@ -281,8 +409,9 @@ void drawVNChoicesOverlay() {
 }
 
 void handleVNMousePressed() {
-  // 1. 右上角「跳過演出」按鈕：直接跳到最後一句實際對話並顯示選項
+  // 1. 右上角「跳過演出」按鈕：直接跳到最後一句實際對話並顯示選項，未完成亮度漸變立刻完成
   if (overBtn(GAME_W - 240, 105, 200, 54)) {
+    finishVNBrightnessNow();
     if (vnScript.size() > 0) {
       int lastDialogueIdx = getLastDialogueIndex();
       VNLine lastDisplay = vnScript.get(lastDialogueIdx);
@@ -290,12 +419,16 @@ void handleVNMousePressed() {
         playSFX(SFX_CLICK);
         vnIndex = lastDialogueIdx;
         vnCharProgress = lastDisplay.text.length();
+        applyBrightnessForCurrentDialogue();
+        finishVNBrightnessNow();
       }
     }
     return;
   }
 
   if (vnScript.size() == 0) {
+    finishVNBrightnessNow();
+    resetVNBrightness(1.0);
     gameState = 0;
     return;
   }
@@ -304,23 +437,26 @@ void handleVNMousePressed() {
   boolean isLastDialogue = isAtLastDialogue();
   boolean textFinished = (int(vnCharProgress) >= curr.text.length());
 
-  // 2. 若文字還沒跑完，點擊立刻補滿整句
+  // 2. 若文字還沒跑完，點擊立刻補滿整句（亮度漸變仍依該句設定平滑進行，直到換下一句才強制完成）
   if (!textFinished) {
     playSFX(SFX_CLICK);
     vnCharProgress = curr.text.length();
     return;
   }
 
-  // 3. 若不是最後一句實際對話，點擊進入下一句並執行沿途的音樂／音效指令
+  // 3. 若不是最後一句實際對話，點擊進入下一句：上一句未完成亮度直接完成，並套用新一句亮度
   if (!isLastDialogue) {
+    finishVNBrightnessNow();
     playSFX(SFX_CLICK);
     vnIndex++;
     vnCharProgress = 0;
     processLeadingAudioCommands();
+    applyBrightnessForCurrentDialogue();
     return;
   }
 
   // 4. 最後一句實際對話已播完，執行尾端可能殘留的音效／音樂指令後處理選項點擊
+  finishVNBrightnessNow();
   while (vnIndex + 1 < vnScript.size()) {
     vnIndex++;
     VNLine tail = vnScript.get(vnIndex);
@@ -360,6 +496,9 @@ void handleVNMousePressed() {
 }
 
 void finishVisualNovel(String resultMsg) {
+  // 離開劇情時立刻停止漸變並把畫面亮度恢復為 1.0 正常
+  finishVNBrightnessNow();
+  resetVNBrightness(1.0);
   playSFX(SFX_CLICK);
   clearScriptCustomAudio();
   statusLog = resultMsg;
