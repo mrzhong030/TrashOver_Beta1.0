@@ -3,7 +3,6 @@
 // 1. 隨機事件讀取：data/random_events.txt
 // 2. 主線劇情讀取：data/main_stories.txt
 // 3. 道具定義保留讀取：data/story_data.json（供戰鬥與商店共用）
-// 找不到檔案時自動建立預設佔位資料，保證不報錯
 // ============================================
 
 JSONObject storyData;
@@ -18,7 +17,6 @@ void loadStoryData() {
   mainStories = new ArrayList<JSONObject>();
   itemDefinitions = new ArrayList<JSONObject>();
 
-  // 1. 讀取道具定義（維持讀取 story_data.json 中的 items）
   JSONObject data = loadJSONObject("data/story_data.json");
   if (data != null) {
     storyData = data;
@@ -33,14 +31,12 @@ void loadStoryData() {
     initDefaultItems();
   }
 
-  // 2. 解析隨機事件 TXT (data/random_events.txt)
   randomEvents = parseTxtScriptFile("data/random_events.txt", false);
   if (randomEvents.size() == 0) {
     println("EventSystem: 找不到或無有效內容 data/random_events.txt，載入預設事件");
     initDefaultRandomEvent();
   }
 
-  // 3. 解析主線劇情 TXT (data/main_stories.txt)
   mainStories = parseTxtScriptFile("data/main_stories.txt", true);
   if (mainStories.size() == 0) {
     println("EventSystem: 找不到或無有效內容 data/main_stories.txt，載入預設主線");
@@ -51,7 +47,6 @@ void loadStoryData() {
   println("EventSystem: 劇本載入完成 -> 隨機事件 " + randomEvents.size() + " 筆，主線劇情 " + mainStories.size() + " 筆");
 }
 
-// 解析文本組撰寫的 TXT 劇本檔
 ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
   ArrayList<JSONObject> list = new ArrayList<JSONObject>();
   String[] lines = loadStrings(path);
@@ -63,10 +58,8 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
 
   for (String rawLine : lines) {
     String line = rawLine.trim();
-    // 略過空行與註解行（// 或 # 開頭）
     if (line.isEmpty() || line.startsWith("//") || line.startsWith("#")) continue;
 
-    // 遇到分隔線，結算上一筆事件
     if (line.equals("---")) {
       if (currObj != null) {
         if (currChoices.size() == 0) {
@@ -80,7 +73,6 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
       continue;
     }
 
-    // 初始化新事件物件
     if (currObj == null) {
       currObj = new JSONObject();
       currChoices = new JSONArray();
@@ -91,9 +83,6 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
       autoIndex++;
     }
 
-    // 支援以 '|' 開頭的音樂／音效控制指令：
-    // 格式 A（4欄）：| 音樂 | 播放狀態(停止/開始) | 音量 | 是否循環 |
-    // 格式 B（5欄）：| 音樂 | 檔名 | 播放狀態(停止/開始) | 音量 | 是否循環 |
     if (line.startsWith("|")) {
       JSONObject audioCmd = parsePipeAudioCommand(line);
       if (audioCmd != null) {
@@ -104,7 +93,6 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
       continue;
     }
 
-    // 支援全形冒號「：」或半形冒號「:」
     int colonIdx = line.indexOf(':');
     int fullColonIdx = line.indexOf('：');
     if (colonIdx == -1 || (fullColonIdx != -1 && fullColonIdx < colonIdx)) {
@@ -128,7 +116,6 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
       String prevDesc = currObj.getString("description");
       currObj.setString("description", prevDesc.isEmpty() ? val : (prevDesc + "\n" + val));
     } else if (key.equals("對話") || key.equalsIgnoreCase("DIALOGUE")) {
-      // 格式：對話：說話者 | 台詞內容 | 背景檔名(選填) | 左立繪(選填) | 右立繪(選填) | 高亮側(選填)
       String[] parts = split(val, '|');
       JSONArray dArr = currObj.isNull("dialogues") ? new JSONArray() : currObj.getJSONArray("dialogues");
       JSONObject dObj = new JSONObject();
@@ -142,7 +129,6 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
       dArr.append(dObj);
       currObj.setJSONArray("dialogues", dArr);
     } else if (key.equals("選項") || key.equalsIgnoreCase("CHOICE")) {
-      // 格式：選項文字 | 結果回饋 | HP變化 | 能量變化 | 回收金變化 | 獲得道具ID(可省略)
       String[] parts = split(val, '|');
       JSONObject ch = new JSONObject();
       ch.setString("text", parts.length > 0 ? parts[0].trim() : "繼續");
@@ -156,7 +142,6 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
     }
   }
 
-  // 檔案結尾若沒有寫 ---，一樣自動結算最後一筆
   if (currObj != null) {
     if (currChoices.size() == 0) {
       currChoices.append(createFallbackChoice());
@@ -168,7 +153,6 @@ ArrayList<JSONObject> parseTxtScriptFile(String path, boolean isMainStory) {
   return list;
 }
 
-// 解析 | 音樂 | ... | 或 | 音效 | ... | 指令列
 JSONObject parsePipeAudioCommand(String line) {
   String trimmed = line;
   if (trimmed.startsWith("|")) trimmed = trimmed.substring(1);
@@ -187,7 +171,6 @@ JSONObject parsePipeAudioCommand(String line) {
     return null;
   }
 
-  // 自動判斷第 2 欄是「播放狀態」還是「音檔檔名」
   String col1 = cols[1].trim();
   String fileCol = "";
   String actionCol = "";
@@ -195,12 +178,10 @@ JSONObject parsePipeAudioCommand(String line) {
   String loopCol = "";
 
   if (isAudioActionToken(col1)) {
-    // 4 欄格式：| 音樂 | 播放狀態 | 音量 | 是否循環 |
     actionCol = col1;
     volCol = cols.length > 2 ? cols[2].trim() : "";
     loopCol = cols.length > 3 ? cols[3].trim() : "";
   } else {
-    // 5 欄格式：| 音樂 | 檔名 | 播放狀態 | 音量 | 是否循環 |
     fileCol = col1;
     actionCol = cols.length > 2 ? cols[2].trim() : "開始";
     volCol = cols.length > 3 ? cols[3].trim() : "";
@@ -208,7 +189,7 @@ JSONObject parsePipeAudioCommand(String line) {
   }
 
   String action = normalizeAudioAction(actionCol);
-  float volume = parseAudioVolumeParam(volCol); // -1 代表未指定，沿用預設／目前音量
+  float volume = parseAudioVolumeParam(volCol);
   boolean loop = parseAudioLoopParam(loopCol, audioKind.equals("BGM"));
 
   JSONObject cmd = new JSONObject();
@@ -237,7 +218,6 @@ String normalizeAudioAction(String s) {
   return "START";
 }
 
-// 支援 0.0~1.0 或 0~100（含 %），空字串回傳 -1 表示沿用目前設定
 float parseAudioVolumeParam(String s) {
   if (s == null) return -1;
   String t = s.trim().replace("%", "");
@@ -277,7 +257,7 @@ String normalizeVNFocus(String raw) {
   if (f.equals("LEFT")  || f.equals("L") || f.equals("左")) return "L";
   if (f.equals("RIGHT") || f.equals("R") || f.equals("右")) return "R";
   if (f.equals("BOTH")  || f.equals("B") || f.equals("雙") || f.equals("双")) return "B";
-  return "N"; // NONE / N / 無 / 空白 / 其他
+  return "N";
 }
 
 JSONObject createFallbackChoice() {
@@ -291,7 +271,6 @@ JSONObject createFallbackChoice() {
   return ch;
 }
 
-// 預設佔位資料（缺檔防呆）
 void initDefaultRandomEvent() {
   JSONObject evt1 = new JSONObject();
   evt1.setString("id", "evt_default_01");
@@ -304,44 +283,57 @@ void initDefaultRandomEvent() {
 }
 
 void initDefaultMainStory() {
-  for (int f = 0; f <= 5; f++) {
+  // 1. 序章（播完進入第 0 層教學戰鬥）
+  JSONObject prologue = new JSONObject();
+  prologue.setString("id", "story_0");
+  prologue.setString("title", "[預設序章] 宿舍淨化作戰開端");
+  prologue.setString("description", "宿舍的垃圾危機一觸即發，先從走廊門口的小垃圾熱身吧！");
+  JSONArray pArr = new JSONArray();
+
+  JSONObject p1 = new JSONObject();
+  p1.setString("speaker", "旁白");
+  p1.setString("text", "深夜的宿舍走廊瀰漫著神秘氣息，垃圾堆正蠢蠢欲動……");
+  p1.setString("bg", "bg_vn_dorm_hall.png");
+  p1.setString("left", "");
+  p1.setString("right", "");
+  pArr.append(p1);
+
+  JSONObject p2 = new JSONObject();
+  p2.setString("speaker", "主角（你）");
+  p2.setString("text", "先解決眼前這隻小垃圾練練手，再去攻略整棟宿舍吧！");
+  p2.setString("bg", "bg_vn_dorm_hall.png");
+  p2.setString("left", "vn_player_normal.png");
+  p2.setString("right", "");
+  pArr.append(p2);
+
+  prologue.setJSONArray("dialogues", pArr);
+  JSONArray pc = new JSONArray();
+  pc.append(createFallbackChoice());
+  prologue.setJSONArray("choices", pc);
+  mainStories.add(prologue);
+
+  // 2. 第 1 ~ 5 層：起點進場劇情（story_X_start）與 Boss 前劇情（story_X）
+  for (int f = 1; f <= 5; f++) {
+    JSONObject startSt = new JSONObject();
+    startSt.setString("id", "story_" + f + "_start");
+    startSt.setString("title", "[預設進場] 第 " + f + " 層入口");
+    startSt.setString("description", "你踏入了第 " + f + " 層，新的挑戰正等著你。（請在 data/main_stories.txt 撰寫 story_" + f + "_start）");
+    JSONArray scStart = new JSONArray();
+    scStart.append(createFallbackChoice());
+    startSt.setJSONArray("choices", scStart);
+    mainStories.add(startSt);
+
     JSONObject st = new JSONObject();
     st.setString("id", "story_" + f);
-
-    if (f == 0) {
-      st.setString("title", "[預設序章] 宿舍淨化作戰開端");
-      st.setString("description", "宿舍的垃圾危機一觸即發，你抄起掃把準備迎戰。");
-      JSONArray dArr = new JSONArray();
-
-      JSONObject d1 = new JSONObject();
-      d1.setString("speaker", "旁白");
-      d1.setString("text", "深夜的宿舍走廊瀰漫著神秘氣息，垃圾堆正蠢蠢欲動……");
-      d1.setString("bg", "bg_vn_dorm_hall.png");
-      d1.setString("left", "");
-      d1.setString("right", "");
-      dArr.append(d1);
-
-      JSONObject d2 = new JSONObject();
-      d2.setString("speaker", "主角（你）");
-      d2.setString("text", "看來不把這幾層樓打掃乾淨，今天是沒辦法安穩睡覺了。");
-      d2.setString("bg", "bg_vn_dorm_hall.png");
-      d2.setString("left", "vn_player_normal.png");
-      d2.setString("right", "");
-      dArr.append(d2);
-
-      st.setJSONArray("dialogues", dArr);
-    } else {
-      st.setString("title", "[預設主線] 第 " + f + " 層走廊深處");
-      st.setString("description", "第 " + f + " 層的空氣瀰漫著陳年灰塵味...（請在 data/main_stories.txt 撰寫劇情）");
-    }
-
+    st.setString("title", "[預設關前] 第 " + f + " 層守關者前夕");
+    st.setString("description", "第 " + f + " 層深處傳來強烈的垃圾氣息……（請在 data/main_stories.txt 撰寫 story_" + f + "）");
     JSONArray sc = new JSONArray();
     sc.append(createFallbackChoice());
     st.setJSONArray("choices", sc);
     mainStories.add(st);
   }
 
-  // 補充預設最終劇情（避免缺檔或尚未撰寫 story_ending 時誤抓成 story_0）
+  // 3. 最終結局劇情
   JSONObject endingStory = new JSONObject();
   endingStory.setString("id", "story_ending");
   endingStory.setString("title", "[預設最終章] 宿舍和平降臨");
@@ -383,14 +375,12 @@ void initDefaultItems() {
   itemDefinitions.add(it1);
 }
 
-// 從隨機事件池中隨機抽取一筆
 JSONObject getRandomEvent() {
   if (randomEvents.size() == 0) return null;
   int idx = int(random(randomEvents.size()));
   return randomEvents.get(idx);
 }
 
-// 根據 ID 取得主線劇情（找不到對應樓層時自動退回第一筆）
 JSONObject getMainStory(String id) {
   for (int i = 0; i < mainStories.size(); i++) {
     JSONObject st = mainStories.get(i);
@@ -401,7 +391,6 @@ JSONObject getMainStory(String id) {
   return mainStories.size() > 0 ? mainStories.get(0) : null;
 }
 
-// 根據 ID 取得物品定義
 JSONObject getItemDef(String id) {
   for (int i = 0; i < itemDefinitions.size(); i++) {
     JSONObject it = itemDefinitions.get(i);
@@ -412,7 +401,6 @@ JSONObject getItemDef(String id) {
   return null;
 }
 
-// 套用選項效果：修改 HP、能量、金錢、背包
 void applyChoice(JSONObject choice) {
   if (choice == null) return;
 
