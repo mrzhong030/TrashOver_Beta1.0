@@ -327,6 +327,9 @@ AudioTrack getSceneBGM() {
   if (gameState == 5 && scriptBGMTrack != null) {
     return scriptBGMTrack;
   }
+  if (gameState == STATE_THE_END) {
+    return bgmTracks[4]; // 播放 BGM_Ending.wav
+  }
   int index = gameState == 5 ? 2 : (gameState == STATE_MAIN_MENU ? MENU_BGM_INDEX : gameState);   // 封面播放 MENU_BGM_INDEX 指定的音樂
   return index >= 0 && index < bgmTracks.length ? bgmTracks[index] : null;
 }

@@ -1,4 +1,4 @@
-// 遊戲狀態：0=地圖探索, 1=戰鬥中, 2=事件/劇情, 3=商店, 4=勝利/失敗, 5=視覺小說, 6=封面（主選單，見 MainMenu.pde）
+// 遊戲狀態：0=地圖探索, 1=戰鬥中, 2=事件/劇情, 3=商店, 4=勝利/失敗, 5=視覺小說, 6=封面（主選單，見 MainMenu.pde）, 7=THE END? 通關畫面
 int gameState = 0;
 
 // 固定 16:9 標準邏輯解析度
@@ -41,9 +41,6 @@ int enemyHP = 0;
 int enemyMaxHP = 0;
 
 // 繪圖模式：每次開啟遊戲時會跳出小視窗讓玩家選擇，並記住上次的選擇當作預設
-// P2D    ：用顯示卡繪圖，效能最好。固定大小的視窗（P2D 執行中改變視窗大小或全螢幕在部分電腦會出錯，所以不提供）。
-// JAVA2D ：原本的 CPU 繪圖，可拖曳調整視窗大小。P2D 黑畫面或當掉的電腦選這個。
-// 兩種模式開啟時都是螢幕正中間的視窗。
 boolean USE_P2D = true;                              // 由 askRenderMode() 在 settings() 裡決定
 final String RENDER_PREF_FILE = "render_mode.txt";   // 記住上次選擇的檔案（各人電腦各自一份，不進 git）
 final boolean ASK_RENDER_MODE = true;                // false = 不跳視窗，直接用上次的選擇（沒有紀錄時用 P2D）
@@ -170,6 +167,8 @@ void draw() {
   // 2. 繪製地圖與房間彈窗
   if (gameState == STATE_MAIN_MENU) {
     drawMainMenu();
+  } else if (gameState == STATE_THE_END) {
+    drawTheEndScreen();
   } else if (gameState == 0) {
     drawMap();
   } else if (gameState == 5) {
@@ -183,12 +182,15 @@ void draw() {
     drawRoomPopup();
   }
 
-  // 3. 頂部狀態列
-  if (gameState != STATE_MAIN_MENU) drawTopUI();
+  // 3. 頂部狀態列（封面與 THE END? 畫面不顯示頂部狀態列）
+  if (gameState != STATE_MAIN_MENU && gameState != STATE_THE_END) drawTopUI();
 
   // 畫背包系統與音訊設定按鈕／面板
   drawBackpackOverlay();
   drawAudioSettingsOverlay();
+
+  // DEV 樓層／劇情快速傳送面板（輸入 Zhong67 開啟）
+  drawFloorWarpOverlay();
 
   // ESC 暫停選單
   drawPauseMenu();
@@ -225,6 +227,7 @@ class Item {
 void mousePressed() {
   updateViewportTransform();
   if (pauseMenuOpen) { handlePauseMenuMousePressed(); return; }
+  if (handleFloorWarpMousePressed()) return;
   if (gameState == STATE_MAIN_MENU) { handleMainMenuMousePressed(); return; }
   if (handleAudioSettingsMousePressed()) return;
   if (handleBackpackMousePressed()) return;
@@ -240,12 +243,14 @@ void mousePressed() {
     handleEndingMousePressed();
   } else if (gameState == 5) {
     handleVNMousePressed();
+  } else if (gameState == STATE_THE_END) {
+    handleTheEndMousePressed();
   }
 }
 
 void mouseDragged() {
   updateViewportTransform();
-  if (pauseMenuOpen) return;
+  if (pauseMenuOpen || floorWarpOpen) return;
   if (gameState == STATE_MAIN_MENU) { handleMainMenuMouseDragged(); return; }
   if (handleAudioSettingsMouseDragged()) return;
   if (gameState == 0) {
@@ -255,7 +260,7 @@ void mouseDragged() {
 
 void mouseReleased() {
   updateViewportTransform();
-  if (pauseMenuOpen) return;
+  if (pauseMenuOpen || floorWarpOpen) return;
   if (gameState == STATE_MAIN_MENU) { handleMainMenuMouseReleased(); return; }
   if (handleAudioSettingsMouseReleased()) return;
   if (gameState == 0) {
@@ -264,7 +269,7 @@ void mouseReleased() {
 }
 
 void mouseWheel(MouseEvent event) {
-  if (pauseMenuOpen || backpackOpen) return;
+  if (pauseMenuOpen || floorWarpOpen || backpackOpen) return;
   if (gameState == 0) {
     handleMapMouseWheel(event.getCount());
   }
@@ -273,22 +278,31 @@ void mouseWheel(MouseEvent event) {
 void keyPressed() {
   if (key == ESC) {
     key = 0;
+    if (floorWarpOpen) {
+      floorWarpOpen = false;
+      playSFX(SFX_CLICK);
+      return;
+    }
     handleEscKey();
     return;
   }
   if (key == CODED) return;
   if (pauseMenuOpen || gameState == STATE_MAIN_MENU) return;
   handleBackpackKey();
+
   char c = Character.toLowerCase(key);
-  if (c >= 'a' && c <= 'z') {
+  if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
     cheatInputBuffer += c;
-    if (cheatInputBuffer.length() > 12) {
-      cheatInputBuffer = cheatInputBuffer.substring(cheatInputBuffer.length() - 12);
+    if (cheatInputBuffer.length() > 16) {
+      cheatInputBuffer = cheatInputBuffer.substring(cheatInputBuffer.length() - 16);
     }
 
     if (cheatInputBuffer.endsWith("xciskk")) {
       cheatInputBuffer = "";
       activateDevCheat();
+    } else if (cheatInputBuffer.endsWith("zhong67")) {
+      cheatInputBuffer = "";
+      openFloorWarpMenu();
     }
   }
 }
