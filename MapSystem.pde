@@ -12,7 +12,7 @@ float dragStartMouseX = 0;
 float dragStartScrollX = 0;
 float dragTotalDist = 0;
 
-// 地圖右鍵標註畫筆
+// 地圖右鍵標註畫筆（殺戮尖塔風格，隨地圖捲動並於換層時清除）
 class MapStroke {
   ArrayList<PVector> pts = new ArrayList<PVector>();
 }
@@ -31,8 +31,8 @@ void generateFloorMap(int floor) {
   clearMapAnnotations(); // 每到新的一層自動刷掉舊標註
 
   float startX = 220;
-  float colSpacing = 245;
-  float centerY = 550;
+  float colSpacing = 245; // 1080p 欄間距
+  float centerY = 550;    // 1080p 垂直置中（扣除頂部 80px 狀態列）
 
   // ============================================
   // 特例：第 0 層（教學層）只有「起點 ---> 普通戰鬥」
@@ -129,7 +129,7 @@ void generateFloorMap(int floor) {
   targetMapScrollX = 0;
 }
 
-// 權重抽樣：普通戰鬥 48%、機會事件 38%、菁英怪 14%
+// 權重抽樣：普通戰鬥 48%、機會事件 38%、菁英怪 14%（EVENT 略低於 BATTLE）
 String rollWeightedExploreType() {
   float r = random(100);
   if (r < 48) return "BATTLE";
@@ -137,7 +137,7 @@ String rollWeightedExploreType() {
   return "ELITE";
 }
 
-// 控制每層探索區的機會格（EVENT）至少 minEvents 個、菁英格（ELITE）至少 minElites 個
+// 控制每層探索區的機會格（EVENT）至少 minEvents 個、菁英格（ELITE）至少 minElites 個，且不全部都是 EVENT
 void balanceExploreNodes(ArrayList<Node> candidates, int minEvents, int minElites) {
   if (candidates == null || candidates.isEmpty()) return;
 
@@ -181,7 +181,7 @@ void balanceExploreNodes(ArrayList<Node> candidates, int minEvents, int minElite
   }
 }
 
-// 嚴格不交叉連線演算法
+// 嚴格不交叉連線演算法（支援 1~3 節點分岔與匯聚）
 void connectColumnsClean(ArrayList<Node> fromCol, ArrayList<Node> toCol) {
   int nFrom = fromCol.size();
   int nTo = toCol.size();
@@ -225,6 +225,7 @@ int randInt(int min, int max) {
   return (int) random(min, max + 1);
 }
 
+// 讓鏡頭平滑聚焦到指定節點（置於畫面左側約 420px 處，方便看前方路線）
 void focusCameraOnNode(Node n) {
   if (n == null || maxMapScrollX <= 0) return;
   targetMapScrollX = -constrain(n.x - 420, 0, maxMapScrollX);
@@ -238,22 +239,24 @@ void drawMap() {
     maxMapScrollX = 0;
   }
 
+  // 非拖曳狀態下，平滑追蹤目標鏡頭位置
   if (!isDraggingMap) {
     mapScrollX = lerp(mapScrollX, targetMapScrollX, 0.14);
   }
 
+  // 地圖背景：固定在畫面上，不隨地圖左右捲動（缺圖時為原本的淺灰白底）
   drawSceneBackground(imgBgMap, color(245, 245, 248), BG_DIM_MAP);
 
   pushMatrix();
   translate(mapScrollX, 0);
 
-  // 0. 最底層：右鍵路線標註
+  // 0. 最底層：右鍵路線標註（柔和螢光綠，不刺眼）
   drawMapAnnotations();
 
   // 1. 畫連線
   for (Node n : nodes) {
     for (Node target : n.next) {
-      if (!isMapSpanVisible(n.x, target.x)) continue;
+      if (!isMapSpanVisible(n.x, target.x)) continue; // 整條連線都在畫面外就不畫
       if (n == currentNode) {
         stroke(255, 140, 0);
         strokeWeight(5);
@@ -267,7 +270,7 @@ void drawMap() {
 
   // 2. 再畫節點與圖示
   for (Node n : nodes) {
-    if (!isMapSpanVisible(n.x, n.x)) continue;
+    if (!isMapSpanVisible(n.x, n.x)) continue; // 畫面外的節點不畫
     boolean canMove = currentNode.next.contains(n);
     n.display(n == currentNode, canMove);
   }
@@ -279,7 +282,7 @@ void drawMap() {
 
   popMatrix();
 
-  // 4. 繪製底部進度捲軸條與操作提示
+  // 4. 繪製底部進度捲軸條與操作提示（固定在螢幕下方，不隨地圖移動）
   drawMapScrollbar();
 }
 
@@ -287,7 +290,7 @@ void drawMapAnnotations() {
   if (mapAnnotations.isEmpty()) return;
   pushStyle();
   noFill();
-  stroke(75, 195, 115, 210);
+  stroke(75, 195, 115, 210); // 柔和螢光綠（不刺眼）
   strokeWeight(6);
   strokeCap(ROUND);
   strokeJoin(ROUND);
@@ -315,10 +318,12 @@ void drawMapScrollbar() {
   float barX = GAME_W / 2 - barW / 2;
   float barY = GAME_H - 32;
 
+  // 捲軸底槽
   noStroke();
   fill(210, 214, 222);
   rect(barX, barY, barW, barH, 6);
 
+  // 捲軸滑塊
   float progress = constrain(-mapScrollX / maxMapScrollX, 0, 1);
   float thumbW = max(70, barW * (GAME_W / (GAME_W + maxMapScrollX)));
   float thumbX = barX + progress * (barW - thumbW);
@@ -326,12 +331,14 @@ void drawMapScrollbar() {
   fill(110, 120, 138);
   rect(thumbX, barY, thumbW, barH, 6);
 
+  // 操作提示文字
   fill(110);
   textAlign(CENTER, BOTTOM);
   textSize(18);
   text("← 左鍵拖曳或滾輪捲動地圖 ｜ 右鍵自由畫線標註 →", GAME_W / 2, barY - 8);
 }
 
+// 地圖上 x1~x2 這段（地圖座標）在捲動後是否有任何部分出現在畫面上（左右各留 150px 緩衝）
 boolean isMapSpanVisible(float x1, float x2) {
   float left = min(x1, x2) + mapScrollX;
   float right = max(x1, x2) + mapScrollX;
@@ -367,14 +374,14 @@ void enterNode(Node n) {
     gameState = 1;
     String[] mobs = {"油膩的衛生紙團", "發臭的菸蒂怪", "扁掉的寶特瓶", "生鏽的鋁罐"};
     enemyName = mobs[int(random(mobs.length))];
-    enemyMaxHP = (currentFloor == 0) ? 24 : (28 + (currentFloor - 1) * 4);
+    enemyMaxHP = (currentFloor == 0) ? 76 : (36 + (currentFloor - 1) * 8);
     enemyHP = enemyMaxHP;
-    currentEventTitle = (currentFloor == 0) ? "教學戰鬥：熱身清理！" : "遭遇普通小怪！";
+    currentEventTitle = (currentFloor == 0) ? "CH0 教學戰鬥：熱身清理！" : "遭遇普通小怪！";
     currentEventDesc = "角落竄出了一隻「" + enemyName + "」！";
   } else if (n.type.equals("ELITE")) {
     gameState = 1;
     enemyName = "【精英】隨手亂丟垃圾的人";
-    enemyMaxHP = 55 + (currentFloor - 1) * 8;
+    enemyMaxHP = 78 + (currentFloor - 1) * 14;
     enemyHP = enemyMaxHP;
     currentEventTitle = "警告：精英敵人出現！";
     currentEventDesc = "「反正等一下阿姨會收啦」——他邊說邊把飲料杯丟在地上。";
@@ -400,7 +407,6 @@ void enterNode(Node n) {
       currentEventChoices = null;
     }
   } else if (n.type.equals("STORY")) {
-    // 打 Boss 前的固定劇情節點（對應 story_1 ~ story_5）
     JSONObject story = getMainStory("story_" + currentFloor);
     startVisualNovel(story, false);
     // 劇情節點作為關前大補給：永久提升最大 HP +25，並回滿 HP 與能量
@@ -429,17 +435,17 @@ String getBossNameForFloor(int floor) {
 }
 
 int getBossHP(int floor) {
-  return 65 + floor * 15;
+  return 95 + floor * 28;
 }
 
 int getBossATK(int floor) {
-  return 8 + floor * 3;
+  return 12 + floor * 4;
 }
 
 // 地圖滑鼠按下：左鍵拖曳地圖、右鍵開始標註畫線
 void handleMapMousePressed() {
   if (mouseButton == RIGHT) {
-    if (vMouseY < 80) return;
+    if (vMouseY < 80) return; // 避開頂部狀態列
     isDrawingAnnotation = true;
     currentAnnotation = new MapStroke();
     currentAnnotation.pts.add(new PVector(vMouseX - mapScrollX, vMouseY));
@@ -455,7 +461,7 @@ void handleMapMousePressed() {
   }
 }
 
-// 地圖滑鼠拖曳
+// 地圖滑鼠拖曳：左鍵捲動鏡頭、右鍵延伸畫線
 void handleMapMouseDragged() {
   if (isDrawingAnnotation && mouseButton == RIGHT && currentAnnotation != null) {
     float wx = vMouseX - mapScrollX;
@@ -474,7 +480,7 @@ void handleMapMouseDragged() {
   targetMapScrollX = mapScrollX;
 }
 
-// 地圖滑鼠放開
+// 地圖滑鼠放開：結束畫線或判定左鍵點擊節點
 void handleMapMouseReleased() {
   if (isDrawingAnnotation && mouseButton == RIGHT) {
     isDrawingAnnotation = false;
@@ -589,6 +595,7 @@ class Node {
   }
 }
 
+// 美術佔位符：張開來的書（主線劇情 STORY）
 void drawOpenBookIcon() {
   pushMatrix();
   scale(1.15);
@@ -628,6 +635,7 @@ void drawOpenBookIcon() {
   popMatrix();
 }
 
+// 美術佔位符：購物車（商店 SHOP）
 void drawShoppingCartIcon() {
   pushMatrix();
   scale(1.15);

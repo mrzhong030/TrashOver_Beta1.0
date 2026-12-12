@@ -1,5 +1,6 @@
 // ============================================
-// BattleSystem.pde - Undertale 風格回合制戰鬥系統（含待機律動、衝撞攻擊與粒子特效）
+// BattleSystem.pde - Undertale 風格回合制戰鬥系統
+// 含：待機律動、衝撞攻擊、粒子特效、數值平衡、CH0 嚴格逐步教學 + 能量獨立確認按鈕
 // ============================================
 
 enum BattleState { MENU, SKILL_SELECT, ITEM_SELECT, PLAYER_MSG, ENEMY_MSG }
@@ -14,37 +15,81 @@ int buffTurnsRemaining = 0;
 
 final int VACUUM_ENERGY_COST = 25;
 
+// ============================================
+// CH0 嚴格逐步教學狀態機 + 能量圈選獨立確認按鈕
+// ============================================
+// ch0TutStep:
+// -1 = 能量圈選暫停中（此時只能按「確定」，其他全部鎖死）
+//  0 = 主選單點 [技能戰鬥]（階段 1：普攻回能）
+//  1 = 技能選單點 [普攻：揮舞掃把]
+//  2 = 主選單點 [觀察敵情 (+25 能量)]（階段 3：觀察敵情）
+//  3 = 主選單點 [背包物品]（階段 4：使用回血道具）
+//  4 = 物品選單點指定「回血物品」
+//  5 = 主選單點 [技能戰鬥]（階段 5：施放狂暴吸塵器）
+//  6 = 技能選單點 [狂暴吸塵器]
+//  7 = 自由收尾
+int ch0TutStep = 0;
+
+boolean ch0IntroModalShown = false;
+boolean ch0DidBasicAttack = false;
+boolean ch0EnergyConfirmActive = false;
+boolean ch0EnergyConfirmDone = false;
+boolean ch0DidObserve = false;
+boolean ch0ObserveModalShown = false;
+boolean ch0DidUseItem = false;
+boolean ch0ItemModalShown = false;
+boolean ch0DidSkillAttack = false;
+boolean ch0SkillModalShown = false;
+
+boolean ch0ModalOpen = false;
+String ch0ModalTitle = "";
+String ch0ModalDesc = "";
+String ch0ModalDiagramKey = "tut_step_basic";
+int ch0ModalStageIdx = 0;
+boolean ch0HighlightEnergy = false;
+
+String ch0LockMsg = "";
+int ch0LockMsgTimer = 0;
+
+float ch0ConfirmBtnX = 0;
+float ch0ConfirmBtnY = 0;
+float ch0ConfirmBtnW = 240;
+float ch0ConfirmBtnH = 68;
+
+float ch0EnergyBtnX = 0;
+float ch0EnergyBtnY = 0;
+float ch0EnergyBtnW = 220;
+float ch0EnergyBtnH = 68;
+
 String[] playerSkills = {
-  "普攻：揮舞掃把（回復 20 能量）",
+  "普攻：揮舞掃把（回復 12 能量）",
   "技能：狂暴吸塵器（消耗 25 能量）"
 };
 
 String[] skillDescs = {
-  "穩定造成 22~34 點清潔傷害，並調整呼吸回復 20 能量。",
-  "消耗 25 點能量，造成 45~62 點強力清潔傷害。"
+  "造成 14~22 點穩定傷害，並順勢回復 12 點能量。",
+  "消耗 25 點能量，造成 48~66 點強力爆發傷害。"
 };
 
-// 物品頁面
 int itemPage = 0;
 final int ITEMS_PER_PAGE = 6;
 
 // ============================================
 // 戰鬥動畫與視覺特效系統變數
 // ============================================
-int animActor = 0;          // 0=無衝撞, 1=玩家衝撞敵人, 2=敵人衝撞玩家
+int animActor = 0;
 int animTimer = 0;
 final int ANIM_DURATION = 26;
 int playerShakeTimer = 0;
 int enemyShakeTimer = 0;
 
-// 主角防禦動畫（「觀察敵情」時播放，原地播放、不會衝出去）
 int playerDefendTimer = 0;
 final int DEFEND_ANIM_DURATION = 42;
 
 class BattleVFX {
   float x, y;
   float vx, vy;
-  String kind;      // "DAMAGE", "HEAL_PLUS", "BUFF_ARROW"
+  String kind;
   String text;
   color col;
   int life;
@@ -306,6 +351,33 @@ void initPlayerInventory() {
     playerInventory.add(new Item("item_coffee", "罐裝黑咖啡", "恢復 60 能量", "energy", 60, 2));
     playerInventory.add(new Item("item_insecticide", "強力殺蟲劑", "造成 50 傷害", "damage", 50, 2));
   }
+
+  // CH0 教學戰：確保背包至少有一項回血物品，且初始能量歸零方便體驗攢能
+  if (currentFloor == 0) {
+    playerEnergy = 0;
+    boolean hasHeal = false;
+    for (Item it : playerInventory) {
+      if ("heal".equals(it.type) && it.quantity > 0) {
+        hasHeal = true;
+        break;
+      }
+    }
+    if (!hasHeal) {
+      JSONObject healDef = getItemDef("item_wet_wipe");
+      if (healDef != null) {
+        playerInventory.add(0, new Item(
+          healDef.getString("id"),
+          healDef.getString("name"),
+          healDef.getString("description"),
+          healDef.getString("type"),
+          healDef.getInt("value"),
+          1
+        ));
+      } else {
+        playerInventory.add(0, new Item("item_wet_wipe", "酒精濕紙巾", "恢復 40 HP", "heal", 40, 1));
+      }
+    }
+  }
 }
 
 void addItemToInventory(String itemId) {
@@ -341,6 +413,33 @@ void resetBattle() {
   playerAttackBuff = 0;
   buffTurnsRemaining = 0;
   currentDialogue = "";
+
+  if (currentFloor == 0) {
+    playerEnergy = 0;
+  }
+
+  ch0TutStep = 0;
+  ch0IntroModalShown = false;
+  ch0DidBasicAttack = false;
+  ch0EnergyConfirmActive = false;
+  ch0EnergyConfirmDone = false;
+  ch0DidObserve = false;
+  ch0ObserveModalShown = false;
+  ch0DidUseItem = false;
+  ch0ItemModalShown = false;
+  ch0DidSkillAttack = false;
+  ch0SkillModalShown = false;
+
+  ch0ModalOpen = false;
+  ch0ModalTitle = "";
+  ch0ModalDesc = "";
+  ch0ModalDiagramKey = "tut_step_basic";
+  ch0ModalStageIdx = 0;
+  ch0HighlightEnergy = false;
+
+  ch0LockMsg = "";
+  ch0LockMsgTimer = 0;
+
   animActor = 0;
   animTimer = 0;
   playerShakeTimer = 0;
@@ -350,11 +449,366 @@ void resetBattle() {
   hitFXList.clear();
 }
 
+// ============================================
+// CH0 嚴格逐步教學控制
+// ============================================
+
+boolean isCH0TutorialActive() {
+  return currentFloor == 0;
+}
+
+boolean isHealItem(Item it) {
+  return it != null && "heal".equals(it.type) && it.quantity > 0;
+}
+
+int getFirstCH0HealItemIndex() {
+  for (int i = 0; i < playerInventory.size(); i++) {
+    if (isHealItem(playerInventory.get(i))) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+void openCH0TutorialModal(int stageIdx, String title, String desc, String diagramKey, boolean highlightEnergy) {
+  ch0ModalOpen = true;
+  ch0ModalStageIdx = stageIdx;
+  ch0ModalTitle = title;
+  ch0ModalDesc = desc;
+  ch0ModalDiagramKey = diagramKey;
+  ch0HighlightEnergy = highlightEnergy;
+  playSFX(SFX_CLICK);
+}
+
+void confirmCH0TutorialModal() {
+  if (!ch0ModalOpen) return;
+  ch0ModalOpen = false;
+  playSFX(SFX_CLICK);
+
+  if (ch0ModalStageIdx == 0) {
+    ch0TutStep = 0;
+  } else if (ch0ModalStageIdx == 2) {
+    ch0TutStep = 2;
+  } else if (ch0ModalStageIdx == 3) {
+    ch0TutStep = 3;
+  } else if (ch0ModalStageIdx == 4) {
+    ch0TutStep = 5;
+  }
+}
+
+void evaluateCH0TurnStartTutorial() {
+  if (!isCH0TutorialActive() || battleWon || playerHP <= 0) return;
+
+  if (!ch0IntroModalShown) {
+    ch0IntroModalShown = true;
+    ch0TutStep = 0;
+    openCH0TutorialModal(
+      0,
+      "CH0 教學（1/5）：先用「普攻：揮舞掃把」試探攻擊",
+      "初始能量為 0，普攻造成 14~22 傷害並回復 12 能量（還不足以開大招）。\n按「確定」後，依照箭頭點【技能戰鬥】→【普攻：揮舞掃把】！",
+      "tut_step_basic",
+      false
+    );
+    return;
+  }
+
+  if (ch0DidBasicAttack && !ch0EnergyConfirmDone) {
+    ch0EnergyConfirmActive = true;
+    ch0HighlightEnergy = true;
+    ch0TutStep = -1;
+    currentDialogue = "* 【教學 2/5：認識能量 EN】請看上方黃框圈出來的「能量 EN」！\n* 普攻回 +12 能量，還差一點才到「狂暴吸塵器」所需的 25 能量。請按右側【確定】繼續下一步！";
+    return;
+  }
+
+  if (ch0EnergyConfirmDone && !ch0DidObserve && !ch0ObserveModalShown) {
+    ch0ObserveModalShown = true;
+    openCH0TutorialModal(
+      2,
+      "CH0 教學（3/5）：用「觀察敵情」快速回滿大招能量",
+      "觀察敵情雖不攻擊，但能一口氣回復 25 點能量並看清敵人狀態（比普攻回能更多）！\n按「確定」後，請依照箭頭點【觀察敵情 (+25 能量)】！",
+      "tut_step_observe",
+      true
+    );
+    return;
+  }
+
+  if (ch0DidObserve && !ch0DidUseItem && !ch0ItemModalShown) {
+    ch0ItemModalShown = true;
+    openCH0TutorialModal(
+      3,
+      "CH0 教學（4/5）：使用「回血物品」補血並回能",
+      "戰鬥中受到傷害時，可使用背包的「回血物品」恢復 HP，並額外回復 10 點能量！\n按「確定」後，請依照箭頭點【背包物品】並使用回血道具！",
+      "tut_step_item",
+      true
+    );
+    return;
+  }
+
+  if (ch0DidUseItem && !ch0DidSkillAttack && !ch0SkillModalShown) {
+    ch0SkillModalShown = true;
+    openCH0TutorialModal(
+      4,
+      "CH0 教學（5/5）：施放「狂暴吸塵器」打出爆發傷害！",
+      "「狂暴吸塵器」消耗 25 能量，造成 48~66 點強力爆發傷害！\n按「確定」後，請依照箭頭點【技能戰鬥】→【狂暴吸塵器】收尾！",
+      "tut_step_skill",
+      true
+    );
+    return;
+  }
+
+  if (!ch0DidBasicAttack) {
+    ch0TutStep = 0;
+  } else if (!ch0EnergyConfirmDone) {
+    ch0TutStep = -1;
+  } else if (!ch0DidObserve) {
+    ch0TutStep = 2;
+  } else if (!ch0DidUseItem) {
+    ch0TutStep = 3;
+  } else if (!ch0DidSkillAttack) {
+    ch0TutStep = 5;
+  } else {
+    ch0TutStep = 7;
+  }
+}
+
+void triggerCH0LockWarning(String msg) {
+  ch0LockMsg = msg;
+  ch0LockMsgTimer = 150;
+  playSFX(SFX_ERROR);
+}
+
+boolean isCH0MenuActionAllowed(int actionIdx) {
+  if (!isCH0TutorialActive()) return true;
+  if (ch0EnergyConfirmActive || ch0TutStep == -1) return false;
+  if (ch0TutStep == 0 || ch0TutStep == 5) return actionIdx == 0;
+  if (ch0TutStep == 2) return actionIdx == 2;
+  if (ch0TutStep == 3) return actionIdx == 1;
+  if (ch0TutStep == 7) return true;
+  return false;
+}
+
+boolean isCH0SkillAllowed(int skillIdx) {
+  if (!isCH0TutorialActive()) return true;
+  if (ch0EnergyConfirmActive || ch0TutStep == -1) return false;
+  if (ch0TutStep == 1) return skillIdx == 0;
+  if (ch0TutStep == 6) return skillIdx == 1;
+  if (ch0TutStep == 7) return true;
+  return false;
+}
+
+boolean isCH0ItemAllowed(Item it) {
+  if (!isCH0TutorialActive()) return true;
+  if (ch0EnergyConfirmActive || ch0TutStep == -1) return false;
+  if (ch0TutStep == 4) return isHealItem(it);
+  if (ch0TutStep == 7) return it != null && it.quantity > 0;
+  return false;
+}
+
+void drawPointerArrow(float tipX, float tipY, String dir, color col) {
+  float bob = sin(frameCount * 0.14) * 9;
+  pushStyle();
+  stroke(255);
+  strokeWeight(2.5);
+  fill(col);
+
+  pushMatrix();
+  if ("LEFT".equals(dir)) {
+    translate(tipX - bob, tipY);
+    beginShape();
+    vertex(0, 0);
+    vertex(-24, -15);
+    vertex(-16, -6);
+    vertex(-42, -6);
+    vertex(-42, 6);
+    vertex(-16, 6);
+    vertex(-24, 15);
+    endShape(CLOSE);
+  } else if ("TOP".equals(dir)) {
+    translate(tipX, tipY - bob);
+    beginShape();
+    vertex(0, 0);
+    vertex(-15, -24);
+    vertex(-6, -16);
+    vertex(-6, -42);
+    vertex(6, -42);
+    vertex(6, -16);
+    vertex(15, -24);
+    endShape(CLOSE);
+  }
+  popMatrix();
+  popStyle();
+}
+
+void drawCH0EnergyHighlightCircle() {
+  if (!isCH0TutorialActive() || !ch0HighlightEnergy) return;
+
+  float pulse = sin(frameCount * 0.14) * 5.0;
+  pushStyle();
+  noFill();
+  stroke(255, 220, 55);
+  strokeWeight(4.5);
+
+  float cardW = 280;
+  float stageY = 120;
+  float cardH = 310;
+  float basePlayerX = 260;
+  float enBarX = basePlayerX;
+  float enBarY = stageY + cardH + 92;
+  rect(enBarX - 14 - pulse * 0.5, enBarY - 34 - pulse * 0.5, cardW + 28 + pulse, 64 + pulse, 14);
+  drawPointerArrow(enBarX - 18, enBarY - 2, "LEFT", color(80, 215, 255));
+
+  rect(196 - pulse * 0.4, 14, 240 + pulse * 0.8, 50, 10);
+
+  fill(255, 225, 80);
+  noStroke();
+  textAlign(LEFT, CENTER);
+  textSize(20);
+  text("◀ 能量看這裡（狂暴吸塵器耗 25 能量）", enBarX + cardW + 22, enBarY + 10);
+  popStyle();
+}
+
+void drawCH0CenterTutorialModal() {
+  if (!ch0ModalOpen) return;
+
+  pushStyle();
+  noStroke();
+  fill(0, 0, 0, 205);
+  rect(0, 0, GAME_W, GAME_H);
+
+  float modalW = 1160;
+  float modalH = 740;
+  float mx = (GAME_W - modalW) / 2.0;
+  float my = (GAME_H - modalH) / 2.0 + 16;
+
+  fill(18, 22, 32);
+  stroke(255, 205, 65);
+  strokeWeight(4);
+  rect(mx, my, modalW, modalH, 14);
+
+  fill(255, 215, 80);
+  textAlign(LEFT, TOP);
+  textSize(31);
+  text(ch0ModalTitle, mx + 42, my + 26);
+
+  fill(238, 244, 255);
+  textSize(22);
+  textLeading(32);
+  text(ch0ModalDesc, mx + 42, my + 70, modalW - 84, 100);
+
+  float imgX = mx + 42;
+  float imgY = my + 178;
+  float imgW = modalW - 84;
+  float imgH = 435;
+
+  PImage art = loadImageSafe(ch0ModalDiagramKey + ".png");
+  if (art != null) {
+    fill(10, 12, 18);
+    stroke(110, 130, 165);
+    strokeWeight(2.5);
+    rect(imgX, imgY, imgW, imgH, 10);
+    imageMode(CORNER);
+    image(art, imgX + 8, imgY + 8, imgW - 16, imgH - 16);
+  } else {
+    drawLargeBuiltInDiagram(imgX, imgY, imgW, imgH, ch0ModalStageIdx);
+  }
+
+  ch0ConfirmBtnW = 240;
+  ch0ConfirmBtnH = 68;
+  ch0ConfirmBtnX = mx + modalW - ch0ConfirmBtnW - 42;
+  ch0ConfirmBtnY = my + modalH - ch0ConfirmBtnH - 22;
+
+  drawUTButton("[ 確定 ]", ch0ConfirmBtnX, ch0ConfirmBtnY, ch0ConfirmBtnW, ch0ConfirmBtnH, color(90, 235, 130));
+
+  fill(185, 195, 215);
+  textAlign(LEFT, CENTER);
+  textSize(20);
+  text("※ 閱讀示意圖後，請點擊右側「確定」繼續下一步教學", mx + 42, ch0ConfirmBtnY + ch0ConfirmBtnH / 2.0);
+
+  popStyle();
+}
+
+void drawLargeBuiltInDiagram(float x, float y, float w, float h, int stageIdx) {
+  fill(12, 16, 25);
+  stroke(85, 110, 150);
+  strokeWeight(2.5);
+  rect(x, y, w, h, 10);
+
+  float cardW = 192;
+  float cardH = 185;
+  float gap = 26;
+  float totalW = cardW * 5 + gap * 4;
+  float startX = x + (w - totalW) / 2.0;
+  float cy = y + h / 2.0 + 18;
+
+  String[] titles = {
+    "1. 普攻掃把",
+    "2. 能量圈選",
+    "3. 觀察敵情",
+    "4. 回血物品",
+    "5. 狂暴吸塵器"
+  };
+  String[] subs = {
+    "14~22 傷害\n回復 +12 能量",
+    "滿 25 能量可放\n注意能量條變化",
+    "專心回 +25 能量\n掌握敵人血量",
+    "恢復 HP 並回能\n支援持久戰鬥",
+    "消耗 25 能量\n48~66 爆發傷害"
+  };
+
+  for (int i = 0; i < 5; i++) {
+    float cx = startX + i * (cardW + gap);
+    float topY = cy - cardH / 2.0;
+    boolean active = (i == stageIdx);
+    boolean isEnergyCard = (i == 1);
+
+    fill(active ? color(62, 46, 16) : (isEnergyCard ? color(18, 42, 62) : color(24, 30, 42)));
+    stroke(active ? color(255, 210, 60) : (isEnergyCard ? color(80, 210, 255) : color(80, 95, 120)));
+    strokeWeight(active ? 4 : (isEnergyCard ? 3 : 2));
+    rect(cx, topY, cardW, cardH, 10);
+
+    if (isEnergyCard) {
+      noFill();
+      stroke(80, 225, 255);
+      strokeWeight(2.5);
+      rect(cx - 5, topY - 5, cardW + 10, cardH + 10, 13);
+    }
+
+    fill(active ? color(255, 225, 110) : (isEnergyCard ? color(110, 225, 255) : color(210)));
+    noStroke();
+    textAlign(CENTER, TOP);
+    textSize(20);
+    text(titles[i], cx + cardW / 2.0, topY + 18);
+
+    fill(active ? color(255, 245, 215) : color(165, 178, 198));
+    textSize(17);
+    textLeading(25);
+    text(subs[i], cx + cardW / 2.0, topY + 62);
+
+    if (active) {
+      drawPointerArrow(cx + cardW / 2.0, topY - 8, "TOP", color(255, 215, 55));
+    }
+
+    if (i < 4) {
+      float ax1 = cx + cardW + 5;
+      float ax2 = cx + cardW + gap - 5;
+      stroke(140, 175, 220);
+      strokeWeight(3);
+      line(ax1, cy, ax2, cy);
+      line(ax2, cy, ax2 - 10, cy - 7);
+      line(ax2, cy, ax2 - 10, cy + 7);
+    }
+  }
+}
+
 void drawBattleUI() {
   drawSceneBackground(getBattleBackground(), color(22, 24, 30), BG_DIM_BATTLE);
 
   if (currentDialogue.equals("")) {
-    currentDialogue = "* 「" + enemyName + "」擋住了你的去路！\n* 準備開始清理作業。";
+    if (isCH0TutorialActive()) {
+      currentDialogue = "* 【CH0 教學戰鬥】「" + enemyName + "」擋住了去路！\n* 請依照教學步驟與指示箭頭進行操作。";
+    } else {
+      currentDialogue = "* 「" + enemyName + "」擋住了你的去路！\n* 合理搭配普攻回能、技能爆發與道具才能撐過去。";
+    }
   }
 
   float stageY = 120;
@@ -410,6 +864,8 @@ void drawBattleUI() {
   drawHPBar(basePlayerX, stageY + cardH + 92, cardW, playerEnergy, maxEnergy, color(70, 195, 255), "能量 EN");
   drawHPBar(baseEnemyX, stageY + cardH + 34, cardW, enemyHP, enemyMaxHP, color(230, 80, 80), enemyName);
 
+  drawCH0EnergyHighlightCircle();
+
   if (animActor == 2) {
     drawPlayerSprite(basePlayerX + pOffsetX, stageY + pOffsetY, cardW, cardH);
     drawEnemySprite(baseEnemyX + eOffsetX, stageY + eOffsetY, cardW, cardH);
@@ -447,10 +903,33 @@ void drawBattleUI() {
   rect(boxX, boxY, boxW, boxH, 8);
 
   if (battleState == BattleState.MENU) {
+    if (isCH0TutorialActive()) {
+      evaluateCH0TurnStartTutorial();
+    }
+
+    float textMaxW = (isCH0TutorialActive() && ch0EnergyConfirmActive) ? (boxW - 390) : (boxW - 110);
     fill(255);
     textAlign(LEFT, TOP);
-    textSize(32);
-    text(currentDialogue, boxX + 55, boxY + 45, boxW - 110, 200);
+    textSize(30);
+    textLeading(40);
+    text(currentDialogue, boxX + 55, boxY + 38, textMaxW, 175);
+
+    if (isCH0TutorialActive() && ch0LockMsgTimer > 0 && !ch0LockMsg.isEmpty()) {
+      ch0LockMsgTimer--;
+      fill(255, 85, 85);
+      textAlign(LEFT, TOP);
+      textSize(23);
+      text("※ " + ch0LockMsg, boxX + 55, boxY + 220);
+    }
+
+    if (isCH0TutorialActive() && ch0EnergyConfirmActive && !ch0ModalOpen) {
+      ch0EnergyBtnW = 220;
+      ch0EnergyBtnH = 68;
+      ch0EnergyBtnX = boxX + boxW - ch0EnergyBtnW - 60;
+      ch0EnergyBtnY = boxY + 62;
+      drawUTButton("[ 確定 ]", ch0EnergyBtnX, ch0EnergyBtnY, ch0EnergyBtnW, ch0EnergyBtnH, color(90, 235, 130));
+      drawPointerArrow(ch0EnergyBtnX - 10, ch0EnergyBtnY + ch0EnergyBtnH / 2.0, "LEFT", color(90, 235, 130));
+    }
 
     float btnW = 440;
     float btnH = 88;
@@ -458,28 +937,53 @@ void drawBattleUI() {
     float startBtnX = GAME_W/2 - (btnW * 3 + gap * 2) / 2;
     float btnY = boxY + boxH - 125;
 
-    drawUTButton("[ 技能戰鬥 ]", startBtnX, btnY, btnW, btnH, color(255, 160, 40));
-    drawUTButton("[ 背包物品 (" + playerInventory.size() + ") ]", startBtnX + btnW + gap, btnY, btnW, btnH, color(80, 180, 255));
-    drawUTButton("[ 觀察敵情 (+15 能量) ]", startBtnX + (btnW + gap) * 2, btnY, btnW, btnH, color(120, 220, 130));
+    boolean allow0 = isCH0MenuActionAllowed(0);
+    boolean allow1 = isCH0MenuActionAllowed(1);
+    boolean allow2 = isCH0MenuActionAllowed(2);
+
+    drawUTButton("[ 技能戰鬥 ]", startBtnX, btnY, btnW, btnH, allow0 ? color(255, 160, 40) : color(75));
+    drawUTButton("[ 背包物品 (" + playerInventory.size() + ") ]", startBtnX + btnW + gap, btnY, btnW, btnH, allow1 ? color(80, 180, 255) : color(75));
+    drawUTButton("[ 觀察敵情 (+25 能量) ]", startBtnX + (btnW + gap) * 2, btnY, btnW, btnH, allow2 ? color(120, 220, 130) : color(75));
+
+    if (isCH0TutorialActive() && !ch0ModalOpen && !ch0EnergyConfirmActive) {
+      if (ch0TutStep == 0 || ch0TutStep == 5) {
+        drawPointerArrow(startBtnX - 8, btnY + btnH / 2.0, "LEFT", color(255, 210, 50));
+      } else if (ch0TutStep == 2) {
+        drawPointerArrow(startBtnX + (btnW + gap) * 2 - 8, btnY + btnH / 2.0, "LEFT", color(120, 235, 140));
+      } else if (ch0TutStep == 3) {
+        drawPointerArrow(startBtnX + btnW + gap - 8, btnY + btnH / 2.0, "LEFT", color(90, 210, 255));
+      }
+    }
 
   } else if (battleState == BattleState.SKILL_SELECT) {
     fill(255, 210, 90);
     textAlign(LEFT, TOP);
     textSize(26);
-    text("* 請選擇要使用的清潔招式（目前能量：" + playerEnergy + " / " + maxEnergy + "）：", boxX + 55, boxY + 35);
+    String header = "* 請選擇要使用的清潔招式（目前能量：" + playerEnergy + " / " + maxEnergy + "）：";
+    if (isCH0TutorialActive() && ch0LockMsgTimer > 0 && !ch0LockMsg.isEmpty()) {
+      ch0LockMsgTimer--;
+      header = "※ " + ch0LockMsg;
+    }
+    text(header, boxX + 55, boxY + 35);
 
     float btnW = 680;
     float btnH = 125;
     for (int i = 0; i < playerSkills.length; i++) {
       float bx = boxX + 60 + i * (btnW + 70);
       float by = boxY + 100;
-      boolean canUse = (i == 0) || (playerEnergy >= VACUUM_ENERGY_COST);
-      color btnAccent = canUse ? color(255, 160, 40) : color(110);
+      boolean canUse = ((i == 0) || (playerEnergy >= VACUUM_ENERGY_COST)) && isCH0SkillAllowed(i);
+      color btnAccent = canUse ? color(255, 160, 40) : color(95);
       String btnText = playerSkills[i] + "\n" + skillDescs[i];
-      if (!canUse) {
+      if (i == 1 && playerEnergy < VACUUM_ENERGY_COST) {
         btnText += "【能量不足】";
+      } else if (isCH0TutorialActive() && !isCH0SkillAllowed(i)) {
+        btnText += "【教學步驟未到】";
       }
       drawUTButton(btnText, bx, by, btnW, btnH, btnAccent);
+
+      if (isCH0TutorialActive() && !ch0ModalOpen && isCH0SkillAllowed(i)) {
+        drawPointerArrow(bx - 8, by + btnH / 2.0, "LEFT", color(255, 210, 50));
+      }
     }
     drawUTButton("← 返回", boxX + boxW - 260, boxY + boxH - 105, 210, 72, color(160));
 
@@ -487,7 +991,14 @@ void drawBattleUI() {
     fill(120, 200, 255);
     textAlign(LEFT, TOP);
     textSize(26);
-    text("* 請選擇要使用的背包物品（使用道具額外回復 15 能量）：", boxX + 55, boxY + 35);
+    String itemHeader = (isCH0TutorialActive() && ch0TutStep == 4)
+      ? "* 【CH0 教學】請點選箭頭指向的「回血物品」恢復 HP 並回能："
+      : "* 請選擇要使用的背包物品（使用道具額外回復 10 能量）：";
+    if (isCH0TutorialActive() && ch0LockMsgTimer > 0 && !ch0LockMsg.isEmpty()) {
+      ch0LockMsgTimer--;
+      itemHeader = "※ " + ch0LockMsg;
+    }
+    text(itemHeader, boxX + 55, boxY + 35);
 
     if (playerInventory.size() == 0) {
       fill(180);
@@ -498,6 +1009,7 @@ void drawBattleUI() {
       itemPage = constrain(itemPage, 0, maxPage);
       int start = itemPage * ITEMS_PER_PAGE;
       int end = min(playerInventory.size(), start + ITEMS_PER_PAGE);
+      int firstHealIdx = getFirstCH0HealItemIndex();
 
       float btnW = 460;
       float btnH = 98;
@@ -506,8 +1018,17 @@ void drawBattleUI() {
         int slot = i - start;
         float bx = boxX + 60 + (slot % 3) * (btnW + 45);
         float by = boxY + 95 + (slot / 3) * (btnH + 22);
-        color itemColor = it.type.equals("dev_sword") ? color(255, 215, 0) : color(80, 180, 255);
-        drawUTButton(it.name + " x" + it.quantity + "\n" + it.description, bx, by, btnW, btnH, itemColor);
+        boolean allowed = isCH0ItemAllowed(it);
+        color itemColor = !allowed ? color(80) : (it.type.equals("dev_sword") ? color(255, 215, 0) : color(80, 180, 255));
+        String label = it.name + " x" + it.quantity + "\n" + it.description;
+        if (isCH0TutorialActive() && ch0TutStep == 4 && !allowed) {
+          label += "【非回血物品】";
+        }
+        drawUTButton(label, bx, by, btnW, btnH, itemColor);
+
+        if (isCH0TutorialActive() && !ch0ModalOpen && ch0TutStep == 4 && i == firstHealIdx) {
+          drawPointerArrow(bx - 8, by + btnH / 2.0, "LEFT", color(90, 235, 130));
+        }
       }
 
       if (maxPage > 0) {
@@ -525,8 +1046,9 @@ void drawBattleUI() {
   } else if (battleState == BattleState.PLAYER_MSG || battleState == BattleState.ENEMY_MSG) {
     fill(255);
     textAlign(LEFT, TOP);
-    textSize(34);
-    text(currentDialogue, boxX + 60, boxY + 55, boxW - 120, 260);
+    textSize(32);
+    textLeading(44);
+    text(currentDialogue, boxX + 60, boxY + 50, boxW - 120, 270);
 
     if ((frameCount / 20) % 2 == 0) {
       fill(255, 220, 100);
@@ -534,6 +1056,10 @@ void drawBattleUI() {
       textSize(24);
       text("▼ 點擊滑鼠左鍵繼續", boxX + boxW - 50, boxY + boxH - 38);
     }
+  }
+
+  if (isCH0TutorialActive() && ch0ModalOpen) {
+    drawCH0CenterTutorialModal();
   }
 }
 
@@ -612,6 +1138,27 @@ void drawHPBar(float x, float y, float w, int val, int maxVal, color barColor, S
 }
 
 void handleBattleMousePressed() {
+  if (isCH0TutorialActive() && ch0ModalOpen) {
+    if (overBtn(ch0ConfirmBtnX, ch0ConfirmBtnY, ch0ConfirmBtnW, ch0ConfirmBtnH)) {
+      confirmCH0TutorialModal();
+    } else {
+      playSFX(SFX_ERROR);
+    }
+    return;
+  }
+
+  if (isCH0TutorialActive() && ch0EnergyConfirmActive) {
+    if (overBtn(ch0EnergyBtnX, ch0EnergyBtnY, ch0EnergyBtnW, ch0EnergyBtnH)) {
+      playSFX(SFX_CLICK);
+      ch0EnergyConfirmActive = false;
+      ch0EnergyConfirmDone = true;
+      evaluateCH0TurnStartTutorial();
+    } else {
+      triggerCH0LockWarning("請先確認上方圈出的「能量 EN」，再點擊【確定】按鈕！");
+    }
+    return;
+  }
+
   float boxX = 120;
   float boxY = 585;
   float boxW = GAME_W - 240;
@@ -632,7 +1179,12 @@ void handleBattleMousePressed() {
       currentEventDesc = "宿舍的生態系徹底吞噬了你的理智。";
       resetBattle();
     } else {
-      currentDialogue = "* 輪到你的回合了！要做什麼？";
+      if (isCH0TutorialActive()) {
+        evaluateCH0TurnStartTutorial();
+      }
+      if (!ch0EnergyConfirmActive) {
+        currentDialogue = "* 輪到你的回合了！請依照箭頭指示操作。";
+      }
       battleState = BattleState.MENU;
     }
     return;
@@ -646,18 +1198,39 @@ void handleBattleMousePressed() {
     float btnY = boxY + boxH - 125;
 
     if (overBtn(startBtnX, btnY, btnW, btnH)) {
+      if (!isCH0MenuActionAllowed(0)) {
+        triggerCH0LockWarning(ch0TutStep == 2 ? "請先依照箭頭點【觀察敵情 (+25 能量)】！" : "請先依照箭頭點【背包物品】使用回血道具！");
+        return;
+      }
       playSFX(SFX_CLICK);
+      if (isCH0TutorialActive()) {
+        ch0TutStep = !ch0DidBasicAttack ? 1 : 6;
+      }
       battleState = BattleState.SKILL_SELECT;
     } else if (overBtn(startBtnX + btnW + gap, btnY, btnW, btnH)) {
+      if (!isCH0MenuActionAllowed(1)) {
+        triggerCH0LockWarning("教學步驟：請先依照箭頭指示操作！");
+        return;
+      }
       playSFX(SFX_CLICK);
+      if (isCH0TutorialActive() && ch0TutStep == 3) {
+        ch0TutStep = 4;
+      }
       itemPage = 0;
       battleState = BattleState.ITEM_SELECT;
     } else if (overBtn(startBtnX + (btnW + gap) * 2, btnY, btnW, btnH)) {
+      if (!isCH0MenuActionAllowed(2)) {
+        triggerCH0LockWarning("教學步驟：請先依照箭頭指示操作！");
+        return;
+      }
       playSFX(SFX_CLICK);
-      int recovered = min(maxEnergy - playerEnergy, 15);
+      int recovered = min(maxEnergy - playerEnergy, 25);
       playerEnergy += recovered;
       playerDefendTimer = DEFEND_ANIM_DURATION;
-      currentDialogue = "* 你仔細觀察了「" + enemyName + "」（剩餘 HP " + enemyHP + "/" + enemyMaxHP + "）！\n* 趁機調整呼吸，回復了 " + recovered + " 點能量！";
+      if (isCH0TutorialActive()) {
+        ch0DidObserve = true;
+      }
+      currentDialogue = "* 你仔細觀察了「" + enemyName + "」（剩餘 HP " + enemyHP + "/" + enemyMaxHP + "）！\n* 專心調整呼吸，一口氣回復了 " + recovered + " 點能量！";
       battleState = BattleState.PLAYER_MSG;
     }
     return;
@@ -666,6 +1239,7 @@ void handleBattleMousePressed() {
   if (battleState == BattleState.SKILL_SELECT) {
     if (overBtn(boxX + boxW - 260, boxY + boxH - 105, 210, 72)) {
       playSFX(SFX_CLICK);
+      if (isCH0TutorialActive()) evaluateCH0TurnStartTutorial();
       battleState = BattleState.MENU;
       return;
     }
@@ -675,6 +1249,10 @@ void handleBattleMousePressed() {
       float bx = boxX + 60 + i * (btnW + 70);
       float by = boxY + 100;
       if (overBtn(bx, by, btnW, btnH)) {
+        if (!isCH0SkillAllowed(i)) {
+          triggerCH0LockWarning(i == 0 ? "請點右側【狂暴吸塵器】！" : "第一步請先點左側【普攻：揮舞掃把】！");
+          return;
+        }
         executePlayerSkill(i);
         return;
       }
@@ -685,6 +1263,7 @@ void handleBattleMousePressed() {
   if (battleState == BattleState.ITEM_SELECT) {
     if (overBtn(boxX + boxW - 260, boxY + boxH - 105, 210, 72)) {
       playSFX(SFX_CLICK);
+      if (isCH0TutorialActive()) evaluateCH0TurnStartTutorial();
       battleState = BattleState.MENU;
       return;
     }
@@ -704,6 +1283,11 @@ void handleBattleMousePressed() {
       float bx = boxX + 60 + (slot % 3) * (btnW + 45);
       float by = boxY + 95 + (slot / 3) * (btnH + 22);
       if (overBtn(bx, by, btnW, btnH)) {
+        Item targetItem = playerInventory.get(i);
+        if (!isCH0ItemAllowed(targetItem)) {
+          triggerCH0LockWarning("CH0 教學請先使用「回血物品」恢復生命並回能！");
+          return;
+        }
         useItem(i);
         return;
       }
@@ -714,7 +1298,7 @@ void handleBattleMousePressed() {
 void executePlayerSkill(int skillIdx) {
   if (skillIdx == 1 && playerEnergy < VACUUM_ENERGY_COST) {
     playSFX(SFX_ERROR);
-    currentDialogue = "* 能量不足（需要 " + VACUUM_ENERGY_COST + " 點能量），無法啟動狂暴吸塵器！\n* 請先使用普攻或道具回復能量。";
+    currentDialogue = "* 能量不足（需要 " + VACUUM_ENERGY_COST + " 點能量），無法啟動狂暴吸塵器！\n* 請先使用「普攻：揮舞掃把」或道具回復能量。";
     battleState = BattleState.MENU;
     return;
   }
@@ -726,17 +1310,23 @@ void executePlayerSkill(int skillIdx) {
 
   int dmg = 0;
   if (skillIdx == 0) {
-    dmg = (int)random(22, 35) + playerAttackBuff;
-    int recovered = min(maxEnergy - playerEnergy, 20);
+    dmg = (int)random(14, 23) + playerAttackBuff;
+    int recovered = min(maxEnergy - playerEnergy, 12);
     playerEnergy += recovered;
     enemyHP = max(0, enemyHP - dmg);
+    if (isCH0TutorialActive()) {
+      ch0DidBasicAttack = true;
+    }
     currentDialogue = "* 你施展了「普攻：揮舞掃把」！\n* 對「" + enemyName + "」造成 " + dmg + " 點傷害，並回復了 " + recovered + " 點能量！";
     spawnDamagePopup(baseEnemyX + cardW / 2, stageY + 60, dmg, color(255, 225, 75));
   } else {
     playerEnergy = max(0, playerEnergy - VACUUM_ENERGY_COST);
-    dmg = (int)random(45, 63) + playerAttackBuff;
+    dmg = (int)random(48, 67) + playerAttackBuff;
     enemyHP = max(0, enemyHP - dmg);
-    currentDialogue = "* 你消耗 " + VACUUM_ENERGY_COST + " 點能量啟動「狂暴吸塵器」！\n* 對「" + enemyName + "」造成了 " + dmg + " 點強力傷害！";
+    if (isCH0TutorialActive()) {
+      ch0DidSkillAttack = true;
+    }
+    currentDialogue = "* 你消耗 " + VACUUM_ENERGY_COST + " 點能量啟動「狂暴吸塵器」！\n* 對「" + enemyName + "」造成了 " + dmg + " 點強力爆發傷害！";
     spawnDamagePopup(baseEnemyX + cardW / 2, stageY + 60, dmg, color(255, 110, 60));
   }
 
@@ -797,12 +1387,12 @@ void useItem(int itemIdx) {
     return;
   }
 
-  playerEnergy = min(maxEnergy, playerEnergy + 15);
+  playerEnergy = min(maxEnergy, playerEnergy + 10);
 
   if (it.type.equals("heal")) {
     playerHP = min(maxHP, playerHP + it.value);
     playHealSFX(previousHP);
-    currentDialogue = "* 你使用了「" + it.name + "」！\n* 恢復了 " + it.value + " 點 HP（並回復 15 點能量）！";
+    currentDialogue = "* 你使用了「" + it.name + "」！\n* 恢復了 " + it.value + " 點 HP（並回復 10 點能量）！";
     spawnHealPlusEffects(playerCenterX, playerCenterY, cardW, cardH, color(75, 235, 115));
   } else if (it.type.equals("energy")) {
     playerEnergy = min(maxEnergy, playerEnergy + it.value);
@@ -815,7 +1405,7 @@ void useItem(int itemIdx) {
     enemyShakeTimer = 18;
     spawnHitFX(baseEnemyX + cardW / 2, stageY + cardH / 2, color(150, 255, 120), 1, false, HIT_FX_DELAY);
     spawnDamagePopup(baseEnemyX + cardW / 2, stageY + 60, dmg, color(255, 120, 70));
-    currentDialogue = "* 你噴灑了「" + it.name + "」！\n* 對敵人造成 " + dmg + " 點傷害（並回復 15 點能量）！";
+    currentDialogue = "* 你噴灑了「" + it.name + "」！\n* 對敵人造成 " + dmg + " 點傷害（並回復 10 點能量）！";
     if (enemyHP <= 0) {
       battleWon = true;
       currentDialogue += "\n* 「" + enemyName + "」被徹底消滅了！";
@@ -824,12 +1414,16 @@ void useItem(int itemIdx) {
     playerAttackBuff += it.value;
     buffTurnsRemaining = 3;
     spawnBuffArrowEffects(playerCenterX, playerCenterY, cardW, cardH);
-    currentDialogue = "* 你喝下了「" + it.name + "」，並回復 15 點能量！"
+    currentDialogue = "* 你喝下了「" + it.name + "」，並回復 10 點能量！"
       + "\n* 本次攻擊力 +" + it.value + "，累計攻擊加成 +" + playerAttackBuff
       + "，剩餘 " + buffTurnsRemaining + " 回合。";
   }
 
   if (!it.type.equals("buff_attack")) advanceAttackBuffTurn();
+
+  if (isCH0TutorialActive()) {
+    ch0DidUseItem = true;
+  }
 
   it.quantity--;
   if (it.quantity <= 0) {
@@ -857,10 +1451,11 @@ void executeEnemyTurn() {
     return;
   }
 
-  int baseDmg = currentNode.type.equals("BOSS") ? (7 + currentFloor * 2)
-              : currentNode.type.equals("ELITE") ? (7 + currentFloor)
-              : (3 + currentFloor);
-  int enemyDmg = max(2, (int)random(baseDmg * 0.8, baseDmg * 1.15));
+  int baseDmg = (currentFloor == 0) ? 8
+              : currentNode.type.equals("BOSS") ? (11 + currentFloor * 3)
+              : currentNode.type.equals("ELITE") ? (10 + currentFloor * 2)
+              : (6 + currentFloor * 2);
+  int enemyDmg = max(4, (int)random(baseDmg * 0.85, baseDmg * 1.2));
 
   playerHP = max(0, playerHP - enemyDmg);
   playSFX(SFX_HIT);
@@ -885,9 +1480,11 @@ void handleBossDefeat() {
   playSFX(playerHP > previousHP ? SFX_HEAL : SFX_CLICK);
   playerEnergy = min(maxEnergy, playerEnergy + energyAfterWin);
 
-  // 1. 第 0 層（教學戰鬥）勝利後：直接進入第 1 層，並自動播放第 1 層起點劇情
   if (currentFloor == 0) {
     currentFloor = 1;
+    playerHP = maxHP;
+    playerEnergy = maxEnergy;
+    initPlayerInventory();
     generateFloorMap(currentFloor);
     resetBattle();
     startVisualNovel(getMainStory("story_1_start"), false);
@@ -895,7 +1492,6 @@ void handleBossDefeat() {
     return;
   }
 
-  // 2. 第 1 ~ 5 層 Boss 戰勝利後：先進入下一層起點劇情再回到地圖；最終層則進入結局劇情
   if (currentNode.type.equals("BOSS")) {
     if (currentFloor < totalFloors) {
       currentFloor++;
