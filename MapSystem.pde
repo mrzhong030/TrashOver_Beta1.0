@@ -367,7 +367,7 @@ void enterNode(Node n) {
   focusCameraOnNode(n);
 
   // 每前進一個新節點，自然回復 15 點能量
-  int stepRecover = 15;
+  int stepRecover = 0;
   playerEnergy = min(maxEnergy, playerEnergy + stepRecover);
 
   if (n.type.equals("BATTLE")) {

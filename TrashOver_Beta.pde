@@ -24,7 +24,7 @@ int maxEnergy = 100;
 int money = 20; // 回收金
 boolean godMode = false; // 開發者無敵模式
 String cheatInputBuffer = "";
-String statusLog = "點擊發亮的相鄰節點開始痛扁敵人 6767！";
+String statusLog = "歡迎來到《TrashOver》！";
 
 // 樓層系統（0 = 教學層，1~4 = 正式樓層，5 = 隱藏最終層）
 int currentFloor = 0;
