@@ -457,7 +457,7 @@ void restartNewRun() {
   eventResultShown = false;
   currentEventResultText = "";
   currentEventChoices = null;
-  statusLog = "點擊發亮的相鄰節點開始痛扁敵人 6767！";
+  statusLog = "歡迎來到《TrashOver》！";
 
   // 清除作弊與無敵狀態、重置戰鬥與第 0 層地圖
   godMode = false;
