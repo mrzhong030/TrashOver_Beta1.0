@@ -121,15 +121,120 @@ boolean overBtn(float x, float y, float w, float h) {
   return vMouseX > x && vMouseX < x + w && vMouseY > y && vMouseY < y + h;
 }
 
+// ============================================
+// 自適應按鈕與文字排版輔助函式
+// ============================================
+
+// 計算文字在指定 maxW 寬度下自動換行後的行數（考慮 \n 與中英文逐字寬度）
+int countWrappedLines(String str, float maxW, float fontSize) {
+  if (str == null || str.isEmpty()) return 1;
+  pushStyle();
+  textSize(fontSize);
+  int lines = 0;
+  String[] paragraphs = split(str, '\n');
+  for (String p : paragraphs) {
+    if (p.isEmpty()) {
+      lines++;
+      continue;
+    }
+    float currW = 0;
+    int lineCountInPara = 1;
+    for (int i = 0; i < p.length(); i++) {
+      float cw = textWidth(p.charAt(i));
+      if (currW + cw > maxW && currW > 0) {
+        lineCountInPara++;
+        currW = cw;
+      } else {
+        currW += cw;
+      }
+    }
+    lines += lineCountInPara;
+  }
+  popStyle();
+  return max(1, lines);
+}
+
+// 計算自適應標題最適合的字級（若超過 2 行，自動縮小到 minSize 並保留換行）
+float fitPopupTitleSize(String title, float maxW, float baseSize, float minSize) {
+  float sz = baseSize;
+  while (sz > minSize && countWrappedLines(title, maxW, sz) > 2) {
+    sz -= 2;
+  }
+  return sz;
+}
+
 void drawButton(String label, float x, float y, float w, float h) {
+  drawButtonWrapped(label, x, y, w, h, 22);
+}
+
+// 支援自動換行與左右內距的按鈕繪製（避免長選項衝出按鈕邊界）
+void drawButtonWrapped(String label, float x, float y, float w, float h, float fontSize) {
   boolean hover = overBtn(x, y, w, h);
+  pushStyle();
   fill(hover ? color(70, 130, 220) : color(50, 100, 180));
   noStroke();
   rect(x, y, w, h, 10);
+
   fill(255);
   textAlign(CENTER, CENTER);
-  textSize(22);
-  text(label, x + w/2, y + h/2);
+  textSize(fontSize);
+  textLeading(fontSize * 1.32);
+
+  float padX = 24;
+  float padY = 8;
+  rectMode(CORNER);
+  text(label, x + padX, y + padY, max(40, w - padX * 2), max(20, h - padY * 2));
+  popStyle();
+}
+
+// 計算每個事件選項按鈕的動態尺寸與位置：[i][0]=x, [i][1]=y, [i][2]=w, [i][3]=h
+float[][] computeEventChoiceRects(float popupW, float choicesTopY) {
+  if (currentEventChoices == null || currentEventChoices.size() == 0) {
+    float[][] single = new float[1][4];
+    single[0][2] = 280;
+    single[0][3] = 65;
+    single[0][0] = GAME_W / 2.0 - single[0][2] / 2.0;
+    single[0][1] = choicesTopY;
+    return single;
+  }
+
+  int n = currentEventChoices.size();
+  float[][] rects = new float[n][4];
+  float minBtnW = 420;
+  float maxBtnW = popupW - 140; // 留左右安全邊距，絕不超出白框
+  float fontSize = 22;
+  float lineH = fontSize * 1.35;
+  float padX = 28;
+  float padY = 16;
+  float gap = 16;
+
+  // 1. 先找出所有選項中最寬需要多寬（讓同組選項按鈕對齊等寬，視覺更整齊）
+  pushStyle();
+  textSize(fontSize);
+  float unifiedW = minBtnW;
+  for (int i = 0; i < n; i++) {
+    String label = currentEventChoices.getJSONObject(i).getString("text");
+    float rawW = textWidth(label) + padX * 2;
+    unifiedW = max(unifiedW, rawW);
+  }
+  unifiedW = constrain(unifiedW, minBtnW, maxBtnW);
+  popStyle();
+
+  // 2. 依統一寬度計算每個選項換行後的各自高度與 Y 座標
+  float currY = choicesTopY;
+  for (int i = 0; i < n; i++) {
+    String label = currentEventChoices.getJSONObject(i).getString("text");
+    int lines = countWrappedLines(label, unifiedW - padX * 2, fontSize);
+    float btnH = max(62, lines * lineH + padY * 2);
+
+    rects[i][0] = GAME_W / 2.0 - unifiedW / 2.0;
+    rects[i][1] = currY;
+    rects[i][2] = unifiedW;
+    rects[i][3] = btnH;
+    currY += btnH + gap;
+  }
+
+  return rects;
 }
 
 void drawRoomPopup() {
@@ -141,77 +246,149 @@ void drawRoomPopup() {
     return;
   }
 
-  float popupW = 860;
-  float popupH = 540;
-  float centerY = GAME_H / 2 + 30;
+  float popupW = 960; // 1920 畫布的一半寬度，長標題與長選項更舒適
+  float contentW = popupW - 120;
+  float topPad = 42;
+  float bottomPad = 42;
 
+  // --- 狀態 A：事件結果畫面 ---
+  if (gameState == 2 && eventResultShown) {
+    String fullTitle = currentEventTitle + " - 結果";
+    float titleSize = fitPopupTitleSize(fullTitle, contentW, 32, 24);
+    int titleLines = countWrappedLines(fullTitle, contentW, titleSize);
+    float titleH = titleLines * (titleSize * 1.35);
+
+    String bodyText = (currentEventResultText != null && !currentEventResultText.isEmpty())
+      ? currentEventResultText
+      : "事情就這樣告一段落了。";
+    float bodySize = 24;
+    int bodyLines = countWrappedLines(bodyText, contentW, bodySize);
+    float bodyH = max(90, bodyLines * (bodySize * 1.45));
+
+    float btnW = 260;
+    float btnH = 65;
+    float popupH = constrain(topPad + titleH + 26 + bodyH + 34 + btnH + bottomPad, 440, GAME_H - 140);
+    float centerY = GAME_H / 2.0 + 30;
+    float topY = centerY - popupH / 2.0;
+
+    pushStyle();
+    fill(255);
+    stroke(50);
+    strokeWeight(4);
+    rectMode(CENTER);
+    rect(GAME_W / 2.0, centerY, popupW, popupH, 18);
+    rectMode(CORNER);
+
+    // 自動換行標題
+    fill(30);
+    textAlign(CENTER, TOP);
+    textSize(titleSize);
+    textLeading(titleSize * 1.35);
+    text(fullTitle, GAME_W / 2.0 - contentW / 2.0, topY + topPad, contentW, titleH + 12);
+
+    // 自動換行結果內文
+    fill(50);
+    textAlign(CENTER, TOP);
+    textSize(bodySize);
+    textLeading(bodySize * 1.45);
+    text(bodyText, GAME_W / 2.0 - contentW / 2.0, topY + topPad + titleH + 26, contentW, bodyH + 12);
+
+    drawButton("繼續前進", GAME_W / 2.0 - btnW / 2.0, topY + popupH - bottomPad - btnH, btnW, btnH);
+    popStyle();
+    return;
+  }
+
+  // --- 狀態 B：事件題目＋選項畫面（或結局畫面） ---
+  float titleSize = fitPopupTitleSize(currentEventTitle, contentW, 32, 24);
+  int titleLines = countWrappedLines(currentEventTitle, contentW, titleSize);
+  float titleH = titleLines * (titleSize * 1.35);
+
+  float descSize = 22;
+  int descLines = countWrappedLines(currentEventDesc, contentW, descSize);
+  float descH = max(80, descLines * (descSize * 1.45));
+
+  // 先試算選項區總高度，讓外框高度一起自適應
+  float choicesTotalH = 65;
+  if (gameState == 2) {
+    float[][] choiceRects = computeEventChoiceRects(popupW, 0);
+    choicesTotalH = choiceRects[choiceRects.length - 1][1] + choiceRects[choiceRects.length - 1][3];
+  }
+
+  float popupH = constrain(topPad + titleH + 22 + descH + 30 + choicesTotalH + bottomPad, 500, GAME_H - 130);
+  float centerY = GAME_H / 2.0 + 30;
+  float topY = centerY - popupH / 2.0;
+
+  pushStyle();
   fill(255);
   stroke(50);
   strokeWeight(4);
   rectMode(CENTER);
-  rect(GAME_W/2, centerY, popupW, popupH, 18);
+  rect(GAME_W / 2.0, centerY, popupW, popupH, 18);
   rectMode(CORNER);
 
-  if (gameState == 2 && eventResultShown) {
-    fill(30);
-    textAlign(CENTER, TOP);
-    textSize(34);
-    text(currentEventTitle + " - 結果", GAME_W/2, centerY - popupH/2 + 45);
-
-    textSize(24);
-    fill(50);
-    textAlign(CENTER, TOP);
-    String bodyText = (currentEventResultText != null && !currentEventResultText.isEmpty())
-      ? currentEventResultText
-      : "事情就這樣告一段落了。";
-    text(bodyText, GAME_W/2 - (popupW - 120)/2, centerY - popupH/2 + 125, popupW - 120, 210);
-
-    drawButton("繼續前進", GAME_W/2 - 130, centerY + 115, 260, 65);
-    return;
-  }
-
+  // 1. 自動換行標題（保證不左右溢出）
   fill(30);
   textAlign(CENTER, TOP);
-  textSize(34);
-  text(currentEventTitle, GAME_W/2, centerY - popupH/2 + 45);
+  textSize(titleSize);
+  textLeading(titleSize * 1.35);
+  text(currentEventTitle, GAME_W / 2.0 - contentW / 2.0, topY + topPad, contentW, titleH + 12);
 
-  textSize(22);
+  // 2. 自動換行事件敘述
+  float descTopY = topY + topPad + titleH + 22;
   fill(80);
   textAlign(CENTER, TOP);
-  text(currentEventDesc, GAME_W/2 - (popupW - 120)/2, centerY - popupH/2 + 115, popupW - 120, 150);
+  textSize(descSize);
+  textLeading(descSize * 1.45);
+  text(currentEventDesc, GAME_W / 2.0 - contentW / 2.0, descTopY, contentW, descH + 12);
 
+  // 3. 繪製自適應選項按鈕
+  float choicesTopY = descTopY + descH + 28;
   if (gameState == 2) {
-    drawEventChoices(centerY + 75);
+    drawEventChoices(popupW, choicesTopY);
   } else if (gameState == 4) {
-    drawButton("重新挑戰", GAME_W/2 - 130, centerY + 110, 260, 65);
+    drawButton("重新挑戰", GAME_W / 2.0 - 130, topY + popupH - bottomPad - 65, 260, 65);
   }
+  popStyle();
 }
 
-void drawEventChoices(float areaCenterY) {
-  if (currentEventChoices == null) {
-    drawButton("繼續前進", GAME_W/2 - 130, areaCenterY, 260, 65);
+void drawEventChoices(float popupW, float choicesTopY) {
+  float[][] rects = computeEventChoiceRects(popupW, choicesTopY);
+
+  if (currentEventChoices == null || currentEventChoices.size() == 0) {
+    drawButtonWrapped("繼續前進", rects[0][0], rects[0][1], rects[0][2], rects[0][3], 22);
     return;
   }
 
-  int btnW = 360;
-  int btnH = 62;
-  int gap = 20;
-  int totalH = currentEventChoices.size() * btnH + (currentEventChoices.size() - 1) * gap;
-  float startY = areaCenterY - totalH/2;
-
   for (int i = 0; i < currentEventChoices.size(); i++) {
-    JSONObject choice = currentEventChoices.getJSONObject(i);
-    String label = choice.getString("text");
-    float btnX = GAME_W/2 - btnW/2;
-    float btnY = startY + i * (btnH + gap);
-    drawButton(label, btnX, btnY, btnW, btnH);
+    String label = currentEventChoices.getJSONObject(i).getString("text");
+    drawButtonWrapped(label, rects[i][0], rects[i][1], rects[i][2], rects[i][3], 22);
   }
 }
 
 void handleEventMousePressed() {
+  float popupW = 960;
+  float contentW = popupW - 120;
+  float topPad = 42;
+  float bottomPad = 42;
+
   if (eventResultShown) {
-    float centerY = GAME_H / 2 + 30;
-    if (overBtn(GAME_W/2 - 130, centerY + 115, 260, 65)) {
+    String fullTitle = currentEventTitle + " - 結果";
+    float titleSize = fitPopupTitleSize(fullTitle, contentW, 32, 24);
+    float titleH = countWrappedLines(fullTitle, contentW, titleSize) * (titleSize * 1.35);
+
+    String bodyText = (currentEventResultText != null && !currentEventResultText.isEmpty())
+      ? currentEventResultText
+      : "事情就這樣告一段落了。";
+    float bodySize = 24;
+    float bodyH = max(90, countWrappedLines(bodyText, contentW, bodySize) * (bodySize * 1.45));
+
+    float btnW = 260;
+    float btnH = 65;
+    float popupH = constrain(topPad + titleH + 26 + bodyH + 34 + btnH + bottomPad, 440, GAME_H - 140);
+    float centerY = GAME_H / 2.0 + 30;
+    float topY = centerY - popupH / 2.0;
+
+    if (overBtn(GAME_W / 2.0 - btnW / 2.0, topY + popupH - bottomPad - btnH, btnW, btnH)) {
       playSFX(SFX_CLICK);
       eventResultShown = false;
       currentEventResultText = "";
@@ -221,8 +398,23 @@ void handleEventMousePressed() {
     return;
   }
 
+  // 同步計算與 drawRoomPopup 完全一致的按鈕座標
+  float titleSize = fitPopupTitleSize(currentEventTitle, contentW, 32, 24);
+  float titleH = countWrappedLines(currentEventTitle, contentW, titleSize) * (titleSize * 1.35);
+  float descSize = 22;
+  float descH = max(80, countWrappedLines(currentEventDesc, contentW, descSize) * (descSize * 1.45));
+
+  float[][] probeRects = computeEventChoiceRects(popupW, 0);
+  float choicesTotalH = probeRects[probeRects.length - 1][1] + probeRects[probeRects.length - 1][3];
+  float popupH = constrain(topPad + titleH + 22 + descH + 30 + choicesTotalH + bottomPad, 500, GAME_H - 130);
+  float centerY = GAME_H / 2.0 + 30;
+  float topY = centerY - popupH / 2.0;
+  float choicesTopY = topY + topPad + titleH + 22 + descH + 28;
+
+  float[][] rects = computeEventChoiceRects(popupW, choicesTopY);
+
   if (currentEventChoices == null || currentEventChoices.size() == 0) {
-    if (overBtn(GAME_W/2 - 130, GAME_H/2 + 105, 260, 65)) {
+    if (overBtn(rects[0][0], rects[0][1], rects[0][2], rects[0][3])) {
       playSFX(SFX_CLICK);
       currentEventChoices = null;
       gameState = 0;
@@ -230,17 +422,8 @@ void handleEventMousePressed() {
     return;
   }
 
-  float areaCenterY = GAME_H / 2 + 30 + 75;
-  int btnW = 360;
-  int btnH = 62;
-  int gap = 20;
-  int totalH = currentEventChoices.size() * btnH + (currentEventChoices.size() - 1) * gap;
-  float startY = areaCenterY - totalH/2;
-  float btnX = GAME_W/2 - btnW/2;
-
   for (int i = 0; i < currentEventChoices.size(); i++) {
-    float btnY = startY + i * (btnH + gap);
-    if (overBtn(btnX, btnY, btnW, btnH)) {
+    if (overBtn(rects[i][0], rects[i][1], rects[i][2], rects[i][3])) {
       JSONObject choice = currentEventChoices.getJSONObject(i);
       playSFX(SFX_CLICK);
       applyChoice(choice);
@@ -285,8 +468,8 @@ void restartNewRun() {
 }
 
 void handleEndingMousePressed() {
-  float centerY = GAME_H / 2 + 30;
-  if (overBtn(GAME_W/2 - 130, centerY + 110, 260, 65)) {
+  float centerY = GAME_H / 2.0 + 30;
+  if (overBtn(GAME_W / 2.0 - 130, centerY + 110, 260, 65)) {
     playSFX(SFX_CLICK);
     restartNewRun();
   }
