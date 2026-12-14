@@ -1243,7 +1243,7 @@ void handleBattleMousePressed() {
         evaluateCH0TurnStartTutorial();
       }
       if (!ch0EnergyConfirmActive) {
-        currentDialogue = "* 輪到你的回合了！請依照箭頭指示操作。";
+        currentDialogue = "* 輪到你的回合了！";
       }
       battleState = BattleState.MENU;
     }
