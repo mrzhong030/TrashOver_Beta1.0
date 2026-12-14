@@ -1,4 +1,4 @@
-// 遊戲狀態：0=地圖探索, 1=戰鬥中, 2=事件/劇情, 3=商店, 4=勝利/失敗, 5=視覺小說, 6=封面（主選單，見 MainMenu.pde）, 7=THE END? 通關畫面
+// 遊戲狀態：0=地圖探索, 1=戰鬥中, 2=事件/劇情, 3=商店, 4=勝利/失敗, 5=視覺小說, 6=封面（主選單，見 MainMenu.pde）, 7=THE END? 通關畫面, 8=玩家命名畫面
 int gameState = 0;
 
 // 固定 16:9 標準邏輯解析度
@@ -25,6 +25,7 @@ int money = 20; // 回收金
 boolean godMode = false; // 開發者無敵模式
 String cheatInputBuffer = "";
 String statusLog = "歡迎來到《TrashOver》！";
+String playerName = "清潔勇者"; // 玩家自訂名稱（預設值）
 
 // 樓層系統（0 = 教學層，1~4 = 正式樓層，5 = 隱藏最終層）
 int currentFloor = 0;
@@ -137,7 +138,7 @@ void setup() {
   currentFloor = 0;
   generateFloorMap(0);
   initPlayerInventory();
-  openMainMenu(); // 開啟遊戲先進封面；按「開始遊戲」後才播放序章視覺小說，播完進入第 0 層
+  openMainMenu(); // 開啟遊戲先進封面；按「開始遊戲」後先命名再播放序章視覺小說
 }
 
 // 穩定的 16:9 等比例縮放與置中反推
@@ -167,6 +168,8 @@ void draw() {
   // 2. 繪製地圖與房間彈窗
   if (gameState == STATE_MAIN_MENU) {
     drawMainMenu();
+  } else if (gameState == STATE_NAME_INPUT) {
+    drawNameInputScreen();
   } else if (gameState == STATE_THE_END) {
     drawTheEndScreen();
   } else if (gameState == 0) {
@@ -182,8 +185,8 @@ void draw() {
     drawRoomPopup();
   }
 
-  // 3. 頂部狀態列（封面與 THE END? 畫面不顯示頂部狀態列）
-  if (gameState != STATE_MAIN_MENU && gameState != STATE_THE_END) drawTopUI();
+  // 3. 頂部狀態列（封面、命名畫面與 THE END? 畫面不顯示頂部狀態列）
+  if (gameState != STATE_MAIN_MENU && gameState != STATE_NAME_INPUT && gameState != STATE_THE_END) drawTopUI();
 
   // 畫背包系統與音訊設定按鈕／面板
   drawBackpackOverlay();
@@ -229,6 +232,7 @@ void mousePressed() {
   if (pauseMenuOpen) { handlePauseMenuMousePressed(); return; }
   if (handleFloorWarpMousePressed()) return;
   if (gameState == STATE_MAIN_MENU) { handleMainMenuMousePressed(); return; }
+  if (gameState == STATE_NAME_INPUT) { handleNameInputMousePressed(); return; }
   if (handleAudioSettingsMousePressed()) return;
   if (handleBackpackMousePressed()) return;
   if (gameState == 0) {
@@ -276,6 +280,10 @@ void mouseWheel(MouseEvent event) {
 }
 
 void keyPressed() {
+  if (gameState == STATE_NAME_INPUT) {
+    handleNameInputKeyPressed();
+    return;
+  }
   if (key == ESC) {
     key = 0;
     if (floorWarpOpen) {
@@ -303,7 +311,20 @@ void keyPressed() {
     } else if (cheatInputBuffer.endsWith("zhong67")) {
       cheatInputBuffer = "";
       openFloorWarpMenu();
+    } else if (cheatInputBuffer.endsWith("zhong89")) {
+      cheatInputBuffer = "";
+      if (gameState == 1) {
+        triggerDevDeathCheat();
+      } else {
+        statusLog = "【DEV】「Zhong89」僅限在戰鬥中使用！";
+      }
     }
+  }
+}
+
+void keyTyped() {
+  if (gameState == STATE_NAME_INPUT) {
+    handleNameInputKeyTyped();
   }
 }
 

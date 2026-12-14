@@ -1,5 +1,5 @@
 // ============================================
-// UISystem.pde - 頂部狀態列、按鈕、事件彈窗、「THE END?」畫面與 DEV 傳送選單（1920x1080 適配版）
+// UISystem.pde - 頂部狀態列、按鈕、事件彈窗、「THE END?」畫面、玩家命名畫面與 DEV 傳送選單（1920x1080 適配版）
 // ============================================
 
 // ============================================
@@ -75,6 +75,248 @@ void handleTheEndMousePressed() {
   if (overBtn(btnX, btnY, btnW, btnH)) {
     playSFX(SFX_CLICK);
     restartNewRun();
+  }
+}
+
+// ============================================
+// 玩家命名畫面（gameState = 8，位於主選單「開始遊戲」與序章 story_0 之間）
+// 美術組預留：可載入 data/bg_name_input.png 作為命名畫面背景（缺失時自動顯示深色質感底色）
+// 文本組預留：劇本中說話者為「主角」或台詞包含「OOO」、「{playerName}」、「{玩家名稱}」會自動替換為玩家輸入名稱
+// ============================================
+final int STATE_NAME_INPUT = 8;
+PImage imgBgNameInput = null;
+boolean nameInputBgChecked = false;
+
+String nameInputBuffer = "";
+String nameInputWarning = "";
+final int MAX_PLAYER_NAME_LEN = 12;
+
+void openNameInputScreen() {
+  if (!nameInputBgChecked) {
+    imgBgNameInput = loadImageSafe("bg_name_input.png");
+    nameInputBgChecked = true;
+  }
+  nameInputBuffer = (playerName != null && !playerName.isEmpty()) ? playerName : "";
+  nameInputWarning = "";
+  clearScriptCustomAudio();
+  gameState = STATE_NAME_INPUT;
+}
+
+// 過濾只保留中文字、英文字母與數字
+String sanitizePlayerName(String raw) {
+  if (raw == null) return "";
+  StringBuilder sb = new StringBuilder();
+  for (int i = 0; i < raw.length(); i++) {
+    char ch = raw.charAt(i);
+    boolean isAsciiAlphaNum = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9');
+    boolean isCJK = (ch >= '\u4E00' && ch <= '\u9FFF') || (ch >= '\u3400' && ch <= '\u4DBF');
+    if (isAsciiAlphaNum || isCJK) {
+      sb.append(ch);
+      if (sb.length() >= MAX_PLAYER_NAME_LEN) break;
+    }
+  }
+  return sb.toString();
+}
+
+void drawNameInputScreen() {
+  pushStyle();
+
+  // 1. 背景（美術組預留 bg_name_input.png）
+  if (imgBgNameInput != null) {
+    drawImageCover(imgBgNameInput, 0, 0, GAME_W, GAME_H, 120);
+  } else if (imgBgMainMenu != null) {
+    drawImageCover(imgBgMainMenu, 0, 0, GAME_W, GAME_H, 165);
+  } else {
+    noStroke();
+    fill(18, 20, 32);
+    rect(0, 0, GAME_W, GAME_H);
+  }
+
+  // 2. 中央面板
+  float pw = 920;
+  float ph = 560;
+  float px = (GAME_W - pw) / 2.0;
+  float py = (GAME_H - ph) / 2.0;
+
+  fill(16, 18, 28, 242);
+  stroke(255, 215, 90);
+  strokeWeight(4);
+  rect(px, py, pw, ph, 18);
+
+  // 標題與說明
+  fill(255, 225, 110);
+  noStroke();
+  textAlign(CENTER, TOP);
+  textSize(42);
+  text("請輸入你的角色名稱", GAME_W / 2.0, py + 48);
+
+  fill(195, 205, 225);
+  textSize(22);
+  text("支援中文、英文與數字（最多 " + MAX_PLAYER_NAME_LEN + " 個字元）", GAME_W / 2.0, py + 108);
+
+  // 3. 文字輸入框
+  float boxW = 660;
+  float boxH = 86;
+  float boxX = (GAME_W - boxW) / 2.0;
+  float boxY = py + 172;
+
+  fill(28, 32, 46);
+  stroke(110, 200, 255);
+  strokeWeight(3.5);
+  rect(boxX, boxY, boxW, boxH, 12);
+
+  // 顯示輸入文字與閃爍游標
+  String cursor = ((frameCount / 25) % 2 == 0) ? "|" : "";
+  noStroke();
+  textAlign(CENTER, CENTER);
+  textSize(34);
+  if (nameInputBuffer.isEmpty()) {
+    fill(120, 130, 150);
+    text("請直接輸入或點下方中文輸入框" + cursor, GAME_W / 2.0, boxY + boxH / 2.0 - 2);
+  } else {
+    fill(255);
+    text(nameInputBuffer + cursor, GAME_W / 2.0, boxY + boxH / 2.0 - 2);
+  }
+
+  // 字數統計與提示訊息
+  fill(160, 175, 195);
+  textAlign(RIGHT, TOP);
+  textSize(19);
+  text(nameInputBuffer.length() + " / " + MAX_PLAYER_NAME_LEN, boxX + boxW - 8, boxY + boxH + 10);
+
+  if (!nameInputWarning.isEmpty()) {
+    fill(255, 110, 110);
+    textAlign(LEFT, TOP);
+    textSize(20);
+    text("※ " + nameInputWarning, boxX + 8, boxY + boxH + 10);
+  }
+
+  // 4. 輔助按鈕列：系統中文輸入框 / 清空
+  float subBtnY = py + 312;
+  drawUTButton("使用中文輸入法視窗", boxX, subBtnY, 320, 62, color(110, 200, 255));
+  drawUTButton("清空重填", boxX + boxW - 210, subBtnY, 210, 62, color(180));
+
+  // 5. 底部確認與返回按鈕
+  float mainBtnY = py + ph - 115;
+  drawMenuButton("返回封面", px + 90, mainBtnY, 280, 74);
+  drawMenuButton("確認出發 ▶", px + pw - 370, mainBtnY, 280, 74);
+
+  popStyle();
+}
+
+void openSystemChineseInputDialog() {
+  try {
+    javax.swing.UIManager.setLookAndFeel(javax.swing.UIManager.getSystemLookAndFeelClassName());
+  } catch (Exception e) {
+  }
+  Object res = javax.swing.JOptionPane.showInputDialog(
+    null,
+    "請輸入玩家名稱（支援中文、英文與數字，最多 " + MAX_PLAYER_NAME_LEN + " 字）：",
+    "輸入玩家名稱",
+    javax.swing.JOptionPane.PLAIN_MESSAGE,
+    null,
+    null,
+    nameInputBuffer
+  );
+  if (res != null) {
+    String raw = res.toString();
+    String clean = sanitizePlayerName(raw);
+    nameInputBuffer = clean;
+    if (!raw.trim().equals(clean)) {
+      nameInputWarning = "已自動過濾不支援的符號或超出長度部分";
+    } else {
+      nameInputWarning = "";
+    }
+  }
+}
+
+void confirmPlayerNameAndStartPrologue() {
+  String finalName = sanitizePlayerName(nameInputBuffer.trim());
+  if (finalName.isEmpty()) {
+    nameInputWarning = "名稱不能為空，請至少輸入 1 個中文字、英文字母或數字！";
+    playSFX(SFX_ERROR);
+    return;
+  }
+  playerName = finalName;
+  playSFX(SFX_CLICK);
+  startVisualNovel(getMainStory("story_0"), true); // 確認名稱後正式進入序章
+}
+
+void handleNameInputMousePressed() {
+  if (mouseButton != LEFT) return;
+
+  float pw = 920;
+  float ph = 560;
+  float px = (GAME_W - pw) / 2.0;
+  float py = (GAME_H - ph) / 2.0;
+  float boxW = 660;
+  float boxH = 86;
+  float boxX = (GAME_W - boxW) / 2.0;
+  float boxY = py + 172;
+  float subBtnY = py + 312;
+  float mainBtnY = py + ph - 115;
+
+  // 點擊輸入框本體或「使用中文輸入法視窗」按鈕皆可叫出原生中文輸入對話框
+  if (overBtn(boxX, boxY, boxW, boxH) || overBtn(boxX, subBtnY, 320, 62)) {
+    playSFX(SFX_CLICK);
+    openSystemChineseInputDialog();
+    return;
+  }
+
+  // 清空按鈕
+  if (overBtn(boxX + boxW - 210, subBtnY, 210, 62)) {
+    playSFX(SFX_CLICK);
+    nameInputBuffer = "";
+    nameInputWarning = "";
+    return;
+  }
+
+  // 返回封面
+  if (overBtn(px + 90, mainBtnY, 280, 74)) {
+    playSFX(SFX_CLICK);
+    openMainMenu();
+    return;
+  }
+
+  // 確認出發（進入序章）
+  if (overBtn(px + pw - 370, mainBtnY, 280, 74)) {
+    confirmPlayerNameAndStartPrologue();
+  }
+}
+
+void handleNameInputKeyPressed() {
+  if (key == ESC) {
+    key = 0;
+    playSFX(SFX_CLICK);
+    openMainMenu();
+    return;
+  }
+  if (keyCode == BACKSPACE || key == '\b') {
+    if (nameInputBuffer.length() > 0) {
+      nameInputBuffer = nameInputBuffer.substring(0, nameInputBuffer.length() - 1);
+      nameInputWarning = "";
+    }
+    return;
+  }
+  if (key == ENTER || key == RETURN) {
+    confirmPlayerNameAndStartPrologue();
+  }
+}
+
+void handleNameInputKeyTyped() {
+  if (key == CODED || key == '\b' || key == '\n' || key == '\r' || key == ESC) return;
+  boolean isAsciiAlphaNum = (key >= 'a' && key <= 'z') || (key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9');
+  boolean isCJK = (key >= '\u4E00' && key <= '\u9FFF') || (key >= '\u3400' && key <= '\u4DBF');
+
+  if (isAsciiAlphaNum || isCJK) {
+    if (nameInputBuffer.length() < MAX_PLAYER_NAME_LEN) {
+      nameInputBuffer += key;
+      nameInputWarning = "";
+    } else {
+      nameInputWarning = "已達字數上限（最多 " + MAX_PLAYER_NAME_LEN + " 字）";
+    }
+  } else {
+    nameInputWarning = "僅支援中文、英文與數字（若使用注音請點「使用中文輸入法視窗」）";
   }
 }
 
@@ -341,12 +583,18 @@ void drawRoomPopup() {
   textLeading(descSize * 1.45);
   text(currentEventDesc, GAME_W / 2.0 - contentW / 2.0, descTopY, contentW, descH + 12);
 
-  // 3. 繪製自適應選項按鈕
+// 3. 繪製自適應選項按鈕
   float choicesTopY = descTopY + descH + 28;
   if (gameState == 2) {
     drawEventChoices(popupW, choicesTopY);
   } else if (gameState == 4) {
-    drawButton("重新挑戰", GAME_W / 2.0 - 130, topY + popupH - bottomPad - 65, 260, 65);
+    float endBtnW = 280;
+    float endBtnH = 68;
+    float endGap = 40;
+    float endStartX = GAME_W / 2.0 - (endBtnW * 2 + endGap) / 2.0;
+    float endBtnY = topY + popupH - bottomPad - endBtnH;
+    drawButton("重新戰鬥", endStartX, endBtnY, endBtnW, endBtnH);
+    drawButton("重新開始整局", endStartX + endBtnW + endGap, endBtnY, endBtnW, endBtnH);
   }
   popStyle();
 }
@@ -437,7 +685,7 @@ void handleEventMousePressed() {
   }
 }
 
-// 完整重置回到第 0 層（死亡重開或重頭開始皆可呼叫）
+// 完整重置回到第 0 層（進入序章前先開啟玩家命名畫面）
 void restartNewRun() {
   currentFloor = 0;
   maxHP = 70;
@@ -464,17 +712,44 @@ void restartNewRun() {
   cheatInputBuffer = "";
   resetBattle();
   generateFloorMap(0);
-  startVisualNovel(getMainStory("story_0"), true); // 播完序章後進入第 0 層地圖
+  openNameInputScreen(); // 先讓玩家填入名稱，確認後再播放序章 story_0
 }
 
 void handleEndingMousePressed() {
+  float popupW = 960;
+  float contentW = popupW - 120;
+  float topPad = 42;
+  float bottomPad = 42;
+
+  float titleSize = fitPopupTitleSize(currentEventTitle, contentW, 32, 24);
+  float titleH = countWrappedLines(currentEventTitle, contentW, titleSize) * (titleSize * 1.35);
+  float descSize = 22;
+  float descH = max(80, countWrappedLines(currentEventDesc, contentW, descSize) * (descSize * 1.45));
+  float choicesTotalH = 68;
+
+  float popupH = constrain(topPad + titleH + 22 + descH + 30 + choicesTotalH + bottomPad, 500, GAME_H - 130);
   float centerY = GAME_H / 2.0 + 30;
-  if (overBtn(GAME_W / 2.0 - 130, centerY + 110, 260, 65)) {
+  float topY = centerY - popupH / 2.0;
+
+  float endBtnW = 280;
+  float endBtnH = 68;
+  float endGap = 40;
+  float endStartX = GAME_W / 2.0 - (endBtnW * 2 + endGap) / 2.0;
+  float endBtnY = topY + popupH - bottomPad - endBtnH;
+
+  // 1. 重新戰鬥（保留目前樓層與地圖進度，還原戰前狀態重打本場敵人）
+  if (overBtn(endStartX, endBtnY, endBtnW, endBtnH)) {
+    playSFX(SFX_CLICK);
+    retryCurrentBattle();
+    return;
+  }
+
+  // 2. 重新開始整局（回到第 0 層重新命名）
+  if (overBtn(endStartX + endBtnW + endGap, endBtnY, endBtnW, endBtnH)) {
     playSFX(SFX_CLICK);
     restartNewRun();
   }
 }
-
 // ============================================
 // DEV 測試面板：輸入 "Zhong67" 開啟樓層與劇情快速跳轉
 // 方便檢視各層地圖 Bug、美術組驗收背景立繪、文本組預覽劇情

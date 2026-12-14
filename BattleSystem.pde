@@ -1,6 +1,7 @@
 // ============================================
 // BattleSystem.pde - Undertale 風格回合制戰鬥系統
 // 含：待機律動、衝撞攻擊、粒子特效、數值平衡、CH0 嚴格逐步教學 + 能量獨立確認按鈕
+// 含：戰前快照與死亡後「重新戰鬥」、DEV 測試指令 Zhong89
 // ============================================
 
 enum BattleState { MENU, SKILL_SELECT, ITEM_SELECT, PLAYER_MSG, ENEMY_MSG }
@@ -16,18 +17,75 @@ int buffTurnsRemaining = 0;
 final int VACUUM_ENERGY_COST = 25;
 
 // ============================================
+// 戰前快照變數（供死亡後「重新戰鬥」還原進度）
+// ============================================
+boolean hasBattleSnapshot = false;
+int snapPlayerHP = 70;
+int snapPlayerEnergy = 100;
+int snapMoney = 20;
+String snapEnemyName = "";
+int snapEnemyMaxHP = 50;
+ArrayList<Item> snapInventory = new ArrayList<Item>();
+
+void saveBattleSnapshot() {
+  hasBattleSnapshot = true;
+  snapPlayerHP = max(1, playerHP);
+  snapPlayerEnergy = playerEnergy;
+  snapMoney = money;
+  snapEnemyName = enemyName;
+  snapEnemyMaxHP = max(1, enemyMaxHP);
+  snapInventory.clear();
+  for (Item it : playerInventory) {
+    snapInventory.add(new Item(it.id, it.name, it.description, it.type, it.value, it.quantity));
+  }
+}
+
+void retryCurrentBattle() {
+  resetBattle();
+
+  if (hasBattleSnapshot) {
+    playerHP = max(1, snapPlayerHP);
+    playerEnergy = (currentFloor == 0) ? 0 : snapPlayerEnergy;
+    money = snapMoney;
+    enemyName = snapEnemyName;
+    enemyMaxHP = snapEnemyMaxHP;
+    enemyHP = snapEnemyMaxHP;
+
+    playerInventory.clear();
+    for (Item it : snapInventory) {
+      playerInventory.add(new Item(it.id, it.name, it.description, it.type, it.value, it.quantity));
+    }
+  } else {
+    playerHP = maxHP;
+    playerEnergy = (currentFloor == 0) ? 0 : maxEnergy;
+    enemyHP = max(1, enemyMaxHP);
+  }
+
+  // 重新建立本場戰鬥的快照，方便玩家若再次戰敗仍可繼續重試
+  saveBattleSnapshot();
+  gameState = 1;
+  statusLog = "重新挑戰「" + enemyName + "」！";
+}
+
+// DEV 測試指令：在戰鬥中輸入 "Zhong89" 使角色立即死亡
+void triggerDevDeathCheat() {
+  godMode = false;
+  playerHP = 0;
+  playerShakeTimer = 22;
+  float cardW = 280;
+  float stageY = 120;
+  float basePlayerX = 260;
+  spawnDamagePopup(basePlayerX + cardW / 2, stageY + 60, 9999, color(255, 60, 60));
+  spawnPlayerHurtFX(basePlayerX + cardW / 2, stageY + 155, 0);
+  playSFX(SFX_HIT);
+  currentDialogue = "* 【DEV 測試指令 Zhong89】測試用致命傷害已觸發，你的 HP 歸零了！\n* 點擊滑鼠左鍵進入戰敗畫面測試「重新戰鬥」功能。";
+  battleState = BattleState.ENEMY_MSG;
+  statusLog = "【DEV】已觸發 Zhong89 角色死亡測試！";
+}
+
+// ============================================
 // CH0 嚴格逐步教學狀態機 + 能量圈選獨立確認按鈕
 // ============================================
-// ch0TutStep:
-// -1 = 能量圈選暫停中（此時只能按「確定」，其他全部鎖死）
-//  0 = 主選單點 [技能戰鬥]（階段 1：普攻回能）
-//  1 = 技能選單點 [普攻：揮舞掃把]
-//  2 = 主選單點 [觀察敵情 (+25 能量)]（階段 3：觀察敵情）
-//  3 = 主選單點 [背包物品]（階段 4：使用回血道具）
-//  4 = 物品選單點指定「回血物品」
-//  5 = 主選單點 [技能戰鬥]（階段 5：施放狂暴吸塵器）
-//  6 = 技能選單點 [狂暴吸塵器]
-//  7 = 自由收尾
 int ch0TutStep = 0;
 
 boolean ch0IntroModalShown = false;
@@ -803,7 +861,9 @@ void drawLargeBuiltInDiagram(float x, float y, float w, float h, int stageIdx) {
 void drawBattleUI() {
   drawSceneBackground(getBattleBackground(), color(22, 24, 30), BG_DIM_BATTLE);
 
-  if (currentDialogue.equals("")) {
+  // 進入新的一場戰鬥時自動儲存戰前快照，確保死亡後點「重新戰鬥」能精準還原
+  if (currentDialogue.equals("") && playerHP > 0 && !battleWon) {
+    saveBattleSnapshot();
     if (isCH0TutorialActive()) {
       currentDialogue = "* 【CH0 教學戰鬥】「" + enemyName + "」擋住了去路！\n* 請依照教學步驟與指示箭頭進行操作。";
     } else {
@@ -1175,8 +1235,8 @@ void handleBattleMousePressed() {
     playSFX(SFX_CLICK);
     if (playerHP <= 0) {
       gameState = 4;
-      currentEventTitle = "你被垃圾淹沒了...";
-      currentEventDesc = "宿舍的生態系徹底吞噬了你的理智。";
+      currentEventTitle = "你已經死了...";
+      currentEventDesc = "你被「" + enemyName + "」擊敗了。\n你可以選擇直接「重新戰鬥」再次挑戰「" + enemyName + "」，或重新開始整局。";
       resetBattle();
     } else {
       if (isCH0TutorialActive()) {
@@ -1469,6 +1529,7 @@ void executeEnemyTurn() {
 }
 
 void handleBossDefeat() {
+  hasBattleSnapshot = false;
   int reward = currentNode.type.equals("BOSS") ? 60
              : currentNode.type.equals("ELITE") ? 38 : 18;
   money += reward;

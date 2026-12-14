@@ -4,6 +4,7 @@
 // 支援：劇情畫面整體亮度 (背景 + 角色一起調；0.0 全黑 <-> 1.0 正常 <-> 2.0 白光過曝)
 // 支援：進入時間 (0 = 馬上)、跳句直接完成未完成動畫、離開劇情自動恢復 1.0、字幕格不受影響
 // 支援：結尾劇情 (vnGoToEnding == true) 播完後跳轉至「THE END?」通關畫面
+// 支援：自動把說話者「主角」以及台詞中的「OOO」替換成玩家輸入的名稱
 // ============================================
 
 class VNLine {
@@ -50,6 +51,32 @@ class VNLine {
     this.bgBrightness = -1.0;
     this.bgFadeTime = 0.0;
   }
+}
+
+// ============================================
+// 玩家名稱劇本替換輔助函式
+// ============================================
+String applyPlayerNameToSpeaker(String rawSpeaker) {
+  if (rawSpeaker == null) return "";
+  String pName = (playerName != null && !playerName.trim().isEmpty()) ? playerName.trim() : "清潔勇者";
+  String s = rawSpeaker.trim();
+  if (s.equals("主角") || s.equals("主角（你）")) {
+    return pName;
+  }
+  return s.replace("主角", pName)
+          .replace("OOO", pName)
+          .replace("ＯＯＯ", pName)
+          .replace("{playerName}", pName)
+          .replace("{玩家名稱}", pName);
+}
+
+String applyPlayerNameToDialogueText(String rawText) {
+  if (rawText == null) return "";
+  String pName = (playerName != null && !playerName.trim().isEmpty()) ? playerName.trim() : "清潔勇者";
+  return rawText.replace("OOO", pName)
+                .replace("ＯＯＯ", pName)
+                .replace("{playerName}", pName)
+                .replace("{玩家名稱}", pName);
 }
 
 // ============================================
@@ -183,7 +210,7 @@ void startVisualNovel(JSONObject storyObj, boolean isPrologue, boolean goToEndin
   vnGoToEnding = goToEnding;
 
   if (storyObj != null) {
-    vnTitle = storyObj.isNull("title") ? "主線劇情" : storyObj.getString("title");
+    vnTitle = storyObj.isNull("title") ? "主線劇情" : applyPlayerNameToDialogueText(storyObj.getString("title"));
     vnChoices = storyObj.isNull("choices") ? null : storyObj.getJSONArray("choices");
 
     if (!storyObj.isNull("dialogues")) {
@@ -202,9 +229,11 @@ void startVisualNovel(JSONObject storyObj, boolean isPrologue, boolean goToEndin
         } else {
           float bVal = d.isNull("bgBrightness") ? -1.0 : d.getFloat("bgBrightness");
           float fVal = d.isNull("bgFadeTime")   ?  0.0 : d.getFloat("bgFadeTime");
+          String speakerName = applyPlayerNameToSpeaker(d.getString("speaker"));
+          String dialogueTxt = applyPlayerNameToDialogueText(d.getString("text"));
           vnScript.add(new VNLine(
-            d.getString("speaker"),
-            d.getString("text"),
+            speakerName,
+            dialogueTxt,
             d.getString("bg"),
             d.getString("left"),
             d.getString("right"),
@@ -217,7 +246,7 @@ void startVisualNovel(JSONObject storyObj, boolean isPrologue, boolean goToEndin
     }
 
     if (vnScript.size() == 0) {
-      String desc = storyObj.isNull("description") ? "劇情載入中..." : storyObj.getString("description");
+      String desc = storyObj.isNull("description") ? "劇情載入中..." : applyPlayerNameToDialogueText(storyObj.getString("description"));
       vnScript.add(new VNLine("旁白", desc, "bg_vn_dorm_hall", "vn_player_normal", "", "L", 1.0, 0.0));
     }
   } else {
@@ -404,7 +433,7 @@ void drawVNChoicesOverlay() {
 
   for (int i = 0; i < count; i++) {
     JSONObject ch = vnChoices.getJSONObject(i);
-    String label = ch.getString("text");
+    String label = applyPlayerNameToDialogueText(ch.getString("text"));
     drawUTButton(" " + label, GAME_W / 2 - btnW / 2, startY + i * (btnH + gap), btnW, btnH, color(255, 195, 60));
   }
 }
@@ -490,7 +519,7 @@ void handleVNMousePressed() {
     if (overBtn(GAME_W / 2 - btnW / 2, startY + i * (btnH + gap), btnW, btnH)) {
       JSONObject ch = vnChoices.getJSONObject(i);
       applyChoice(ch);
-      finishVisualNovel(ch.getString("result_text"));
+      finishVisualNovel(applyPlayerNameToDialogueText(ch.getString("result_text")));
       return;
     }
   }
