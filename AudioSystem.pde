@@ -1,4 +1,3 @@
-// 場景 BGM、操作音效與音量設定
 import javax.sound.sampled.*;
 import java.io.File;
 
@@ -330,7 +329,7 @@ AudioTrack getSceneBGM() {
   if (gameState == STATE_THE_END) {
     return bgmTracks[4]; // 播放 BGM_Ending.wav
   }
-  int index = gameState == 5 ? 2 : (gameState == STATE_MAIN_MENU ? MENU_BGM_INDEX : gameState);   // 封面播放 MENU_BGM_INDEX 指定的音樂
+  int index = gameState == 5 ? 2 : ((gameState == STATE_MAIN_MENU || gameState == STATE_NAME_INPUT) ? MENU_BGM_INDEX : gameState);   // 封面與命名畫面播放 MENU_BGM_INDEX 指定的音樂
   return index >= 0 && index < bgmTracks.length ? bgmTracks[index] : null;
 }
 
