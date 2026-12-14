@@ -563,7 +563,7 @@ void evaluateCH0TurnStartTutorial() {
     openCH0TutorialModal(
       0,
       "CH0 教學（1/5）：先用「普攻：揮舞掃把」試探攻擊",
-      "初始能量為 0，普攻造成 14~22 傷害並回復 12 能量（還不足以開大招）。\n按「確定」後，依照箭頭點【技能戰鬥】→【普攻：揮舞掃把】！",
+      "初始能量為 10，普攻造成 14~22 傷害並回復 12 能量（還不足以開大招）。\n按「確定」後，依照箭頭點【技能戰鬥】→【普攻：揮舞掃把】！",
       "tut_step_basic",
       false
     );
@@ -574,7 +574,7 @@ void evaluateCH0TurnStartTutorial() {
     ch0EnergyConfirmActive = true;
     ch0HighlightEnergy = true;
     ch0TutStep = -1;
-    currentDialogue = "* 【教學 2/5：認識能量 EN】請看上方黃框圈出來的「能量 EN」！\n* 普攻回 +12 能量，還差一點才到「狂暴吸塵器」所需的 25 能量。請按右側【確定】繼續下一步！";
+    currentDialogue = "* 【教學 2/5：認識能量 EN】請看上方黃框圈出來的「能量 EN」！\n* 普攻回 12 能量，還差一點才到「狂暴吸塵器」所需的 25 能量。請按右側【確定】繼續下一步！";
     return;
   }
 
@@ -806,9 +806,9 @@ void drawLargeBuiltInDiagram(float x, float y, float w, float h, int stageIdx) {
     "5. 狂暴吸塵器"
   };
   String[] subs = {
-    "14~22 傷害\n回復 +12 能量",
+    "14~22 傷害\n回復 12 能量",
     "滿 25 能量可放\n注意能量條變化",
-    "專心回 +25 能量\n掌握敵人血量",
+    "專心回 25 能量\n掌握敵人血量",
     "恢復 HP 並回能\n支援持久戰鬥",
     "消耗 25 能量\n48~66 爆發傷害"
   };
