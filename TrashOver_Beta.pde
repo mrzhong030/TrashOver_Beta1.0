@@ -288,6 +288,9 @@ void keyPressed() {
   }
   if (key == CODED) return;
   if (pauseMenuOpen || gameState == STATE_MAIN_MENU) return;
+  // [ 和 ]：即時調整目前場景（戰鬥或劇情）的背景壓暗程度
+  if (key == '[' && adjustBackgroundDim(-1)) return;
+  if (key == ']' && adjustBackgroundDim(1)) return;
   handleBackpackKey();
 
   char c = Character.toLowerCase(key);

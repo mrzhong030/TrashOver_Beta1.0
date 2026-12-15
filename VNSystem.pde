@@ -297,7 +297,8 @@ void drawVisualNovelUI() {
   // 1. 繪製全畫面背景（扣除頂部 80px 狀態列）
   PImage bgImg = getVNImageSafe(curr.bgKey);
   if (bgImg != null) {
-    image(bgImg, 0, 80, GAME_W, GAME_H - 80);
+    // 背景依 BG_DIM_VN 壓暗（只壓背景，不影響角色）；同時改用預先縮放好的快取圖，不必每幀縮放大圖
+    drawImageCover(bgImg, 0, 80, GAME_W, GAME_H - 80, BG_DIM_VN);
   } else {
     drawVNBackgroundPlaceholder(curr.bgKey);
   }

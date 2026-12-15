@@ -20,10 +20,16 @@ PImage[] imgBossFloor = new PImage[5];
 // 建議尺寸 1920×1000（畫在頂部 80px 狀態列下方）；尺寸不同時會等比例放大並置中裁切，不會變形
 PImage imgBgBattle, imgBgMap, imgBgShop;
 
-// 背景上方覆蓋的半透明黑色，讓 UI 與文字更清楚：0 = 不覆蓋，255 = 全黑
-final int BG_DIM_BATTLE = 90;
-final int BG_DIM_MAP    = 0;
-final int BG_DIM_SHOP   = 90;
+// ============================================
+// ★ 背景壓暗程度：圖不用自己調暗，直接改這裡的數字 ★
+// 0 = 原圖不壓暗，255 = 全黑。數字越大越暗，建議範圍 0～160。
+// 戰鬥和劇情可以在遊戲中按 [ 和 ] 即時試（見 adjustBackgroundDim），找到喜歡的數字再填回來。
+// ============================================
+int BG_DIM_BATTLE = 90;        // 戰鬥背景（一般戰鬥與各樓層 BOSS 戰）
+int BG_DIM_VN     = 60;        // 劇情（視覺小說）背景；只壓暗背景，角色立繪不受影響
+final int BG_DIM_MAP    = 0;   // 地圖背景
+final int BG_DIM_SHOP   = 90;  // 商店背景
+final int BG_DIM_STEP   = 10;  // 按一次 [ 或 ] 改變多少
 
 // 各樓層 BOSS 戰專用的戰鬥背景：第 1 個 = 第 1 層 … 第 5 個 = 第 5 層
 // 把圖放進 data/ 後在這裡填檔名即可；多層可以填同一個檔名共用一張圖。
@@ -409,6 +415,23 @@ int[] buildOutlinePixels(int[] src, int w, int h, boolean hasAlpha, int pad, int
   return out;
 }
 
+// 遊戲中即時調整背景壓暗：戰鬥中調戰鬥背景、劇情中調劇情背景。
+// direction：+1 = 更暗（按 ]），-1 = 更亮（按 [）。回傳 true 代表這個按鍵有被用掉。
+// 這裡改的數字只在這次執行有效；要永久套用，把狀態列顯示的數字填回上面的 BG_DIM_BATTLE / BG_DIM_VN。
+boolean adjustBackgroundDim(int direction) {
+  if (gameState == 1) {
+    BG_DIM_BATTLE = constrain(BG_DIM_BATTLE + direction * BG_DIM_STEP, 0, 255);
+    statusLog = "戰鬥背景壓暗：" + BG_DIM_BATTLE + "（[ 變亮、] 變暗；填入 BG_DIM_BATTLE 可永久套用）";
+    return true;
+  }
+  if (gameState == 5) {
+    BG_DIM_VN = constrain(BG_DIM_VN + direction * BG_DIM_STEP, 0, 255);
+    statusLog = "劇情背景壓暗：" + BG_DIM_VN + "（[ 變亮、] 變暗；填入 BG_DIM_VN 可永久套用）";
+    return true;
+  }
+  return false;
+}
+
 // 繪製場景背景（範圍：狀態列以下的整個畫面）
 // 有圖：等比例填滿並置中裁切，並依 dimAlpha 變暗；沒圖：塗 fallback 純色（維持原本樣子）
 void drawSceneBackground(PImage img, color fallback, int dimAlpha) {
@@ -429,14 +452,18 @@ void drawSceneBackground(PImage img, color fallback, int dimAlpha) {
 // 所以第一次畫時先依「螢幕上的實際像素大小」縮放好、並把變暗效果直接做進圖裡存起來，
 // 之後每幀 1:1 直接貼上；視窗大小改變時才重算。
 HashMap<PImage, PImage> bgScaledCache = new HashMap<PImage, PImage>();
+HashMap<PImage, Integer> bgScaledDim = new HashMap<PImage, Integer>();   // 每張快取圖是用多少壓暗做的
 
 void drawImageCover(PImage img, float x, float y, float w, float h, int dimAlpha) {
   int pw = max(1, round(w * uiScale));
   int ph = max(1, round(h * uiScale));
   PImage cached = bgScaledCache.get(img);
-  if (cached == null || cached.width != pw || cached.height != ph) {
+  Integer cachedDim = bgScaledDim.get(img);
+  // 視窗大小改變，或壓暗程度改變時才重新製作
+  if (cached == null || cached.width != pw || cached.height != ph || cachedDim == null || cachedDim.intValue() != dimAlpha) {
     cached = makeCoverImage(img, pw, ph, dimAlpha);
     bgScaledCache.put(img, cached);
+    bgScaledDim.put(img, dimAlpha);
   }
   pushMatrix();
   scale(1.0 / uiScale);   // 抵銷整體縮放，讓預先縮好的圖以原尺寸貼上
