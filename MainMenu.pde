@@ -23,9 +23,9 @@ String[][] ABOUT_MEMBERS = {
   { "音樂音效", "資工118", "張家維" },
   { "劇情", "電機117", "莊子毅" },
   { "劇情", "地理118", "胡承佑" },
-  { "劇情", "電機117", "莊子毅" }
+  { "劇情", "光電118", "許均睿" }
 };
-String ABOUT_FOOTER = "課程名稱 · 學年度 · 指導老師";   // 表格下方的一行小字；不需要就改成 ""
+String ABOUT_FOOTER = "遊戲程式設計與AI輔助開發 B組 · 115學年度 · 指導老師 : 劉建成";   // 表格下方的一行小字；不需要就改成 ""
 
 final int STATE_MAIN_MENU = 6;      // gameState 的新狀態：封面
 final int MENU_BGM_INDEX = 0;       // 封面播放的背景音樂：0 = 地圖、2 = 劇情、3 = 商店、4 = 結局（見 AudioSystem 的 bgmFiles）
