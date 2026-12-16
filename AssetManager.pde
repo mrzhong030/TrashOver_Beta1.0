@@ -20,22 +20,38 @@ PImage[] imgBossFloor = new PImage[5];
 // 建議尺寸 1920×1000（畫在頂部 80px 狀態列下方）；尺寸不同時會等比例放大並置中裁切，不會變形
 PImage imgBgBattle, imgBgMap, imgBgShop;
 
-// 背景上方覆蓋的半透明黑色，讓 UI 與文字更清楚：0 = 不覆蓋，255 = 全黑
-final int BG_DIM_BATTLE = 90;
-final int BG_DIM_MAP    = 0;
-final int BG_DIM_SHOP   = 90;
+// ============================================
+// ★ 背景壓暗程度：圖不用自己調暗，直接改這裡的數字 ★
+// 0 = 原圖不壓暗，255 = 全黑。數字越大越暗，建議範圍 0～160。
+// 戰鬥、劇情和地圖可以在遊戲中按 [ 和 ] 即時試（見 adjustBackgroundDim），找到喜歡的數字再填回來。
+// ============================================
+int BG_DIM_BATTLE = 90;        // 戰鬥背景（一般戰鬥與各樓層 BOSS 戰）
+int BG_DIM_VN     = 60;        // 劇情（視覺小說）背景；只壓暗背景，角色立繪不受影響
+int BG_DIM_MAP    = 70;        // 地圖背景（各地區的風景圖顏色很鮮豔，稍微壓暗讓節點和路線看得清楚）
+final int BG_DIM_SHOP   = 90;  // 商店背景
+final int BG_DIM_STEP   = 10;  // 按一次 [ 或 ] 改變多少
 
-// 各樓層 BOSS 戰專用的戰鬥背景：第 1 個 = 第 1 層 … 第 5 個 = 第 5 層
-// 把圖放進 data/ 後在這裡填檔名即可；多層可以填同一個檔名共用一張圖。
-// 填 "" 或檔案不存在時，那一層的 BOSS 戰沿用一般戰鬥背景（bg_battle_dorm.png）。
-String[] BOSS_BATTLE_BG_FILES = {
-  "bg_battle_boss1.png",
-  "bg_battle_boss2.png",
-  "bg_battle_boss3.png",
-  "bg_battle_boss4.png",
-  "bg_battle_boss5.png"
+// ============================================
+// ★ 各樓層的地圖與戰鬥背景：依劇情所在的地區指定 ★
+// 每一列是一層樓，四個檔名依序是 { 地圖, 一般戰鬥, 菁英戰鬥, BOSS 戰 }，圖放在 data/。
+// 填 "" 或檔案不存在時用預設圖：地圖 = bg_map.png，戰鬥 = bg_battle_dorm.png。
+// 多個位置可以填同一個檔名共用一張圖。
+// ============================================
+String[][] FLOOR_BG_FILES = {
+  // 第 0 層（教學戰）：序章結尾主角掉到坎浦爾港口
+  { "k_port.png",   "k_battle1.png", "k_battle1.png", "k_battle1.png" },
+  // 第 1 層 坎浦爾：BOSS「堆積如山的回收箱」在蘭貝爾堡
+  { "k_port.png",   "k_battle1.png", "k_battle2.png", "k_lan_battle.png" },
+  // 第 2 層 烏爾巴拉：BOSS「發霉的浴室排水孔」在鎮東邊的破屋浴室
+  { "u_street.png", "u_battle1.png", "u_battle2.png", "u_bathroom_battle.png" },
+  // 第 3 層 魯米肯塔：BOSS 在一整片傾倒的房子
+  { "l_town.png",   "l_battle1.png", "l_battle2.png", "l_debris_battle.png" },
+  // 第 4 層：還沒有專屬背景，用預設圖
+  { "", "", "", "" },
+  // 第 5 層（隱藏層）：還沒有專屬背景，用預設圖
+  { "", "", "", "" }
 };
-PImage[] imgBgBattleBoss = new PImage[BOSS_BATTLE_BG_FILES.length];
+final int BG_COL_MAP = 0, BG_COL_BATTLE = 1, BG_COL_ELITE = 2, BG_COL_BOSS = 3;
 
 // 戰鬥立繪外框：主角白色、敵人紅色
 final boolean SPRITE_OUTLINE = true;       // false = 關閉外框
@@ -112,12 +128,6 @@ void loadAll() {
   imgBgBattle = loadImageSafe("bg_battle_dorm.png");
   imgBgMap    = loadImageSafe("bg_map.png");
   imgBgShop   = loadImageSafe("bg_shop.png");
-
-  // 各樓層 BOSS 戰背景（沒填檔名的樓層直接跳過）
-  for (int i = 0; i < BOSS_BATTLE_BG_FILES.length; i++) {
-    String f = BOSS_BATTLE_BG_FILES[i];
-    imgBgBattleBoss[i] = (f == null || f.trim().isEmpty()) ? null : loadImageSafe(f.trim());
-  }
   
   assetsLoaded = true;
   println("AssetManager: 載入完成（缺失圖片將使用幾何佔位符）");
@@ -266,14 +276,43 @@ PImage getPlayerDefendFrame() {
   return imgPlayerDefend[idx];
 }
 
-// 取得這場戰鬥要用的背景：BOSS 戰且該樓層有指定背景時用它，其餘用一般戰鬥背景
-PImage getBattleBackground() {
-  if (currentNode != null && currentNode.type.equals("BOSS")
-      && currentFloor >= 1 && currentFloor <= imgBgBattleBoss.length
-      && imgBgBattleBoss[currentFloor - 1] != null) {
-    return imgBgBattleBoss[currentFloor - 1];
+// 樓層背景只在用到時才載入，而且只保留「目前這一層」的圖，換層時把上一層的釋放掉，避免記憶體越用越多
+HashMap<String, PImage> floorBgCache = new HashMap<String, PImage>();
+int floorBgCacheFloor = -999;
+
+// 取得 FLOOR_BG_FILES 裡指定樓層、指定欄位的圖；沒填或找不到檔案時回傳 null
+PImage getFloorBg(int floor, int col) {
+  if (floor < 0 || floor >= FLOOR_BG_FILES.length) return null;
+  if (col < 0 || col >= FLOOR_BG_FILES[floor].length) return null;
+  String f = FLOOR_BG_FILES[floor][col];
+  if (f == null || f.trim().isEmpty()) return null;
+  f = f.trim();
+
+  if (floor != floorBgCacheFloor) {
+    // 換層了：釋放上一層的原圖與縮放好的快取
+    for (PImage old : floorBgCache.values()) {
+      if (old != null) { bgScaledCache.remove(old); bgScaledDim.remove(old); }
+    }
+    floorBgCache.clear();
+    floorBgCacheFloor = floor;
   }
-  return imgBgBattle;
+  if (!floorBgCache.containsKey(f)) floorBgCache.put(f, loadImageSafe(f));
+  return floorBgCache.get(f);
+}
+
+// 取得這場戰鬥要用的背景：依樓層與節點種類（一般 / 菁英 / BOSS）；沒有指定時用預設的 bg_battle_dorm.png
+PImage getBattleBackground() {
+  int col = BG_COL_BATTLE;
+  if (currentNode != null && currentNode.type.equals("BOSS")) col = BG_COL_BOSS;
+  else if (currentNode != null && currentNode.type.equals("ELITE")) col = BG_COL_ELITE;
+  PImage img = getFloorBg(currentFloor, col);
+  return img != null ? img : imgBgBattle;
+}
+
+// 取得目前樓層的地圖背景；沒有指定時用預設的 bg_map.png
+PImage getMapBackground() {
+  PImage img = getFloorBg(currentFloor, BG_COL_MAP);
+  return img != null ? img : imgBgMap;
 }
 
 // ============================================
@@ -409,6 +448,28 @@ int[] buildOutlinePixels(int[] src, int w, int h, boolean hasAlpha, int pad, int
   return out;
 }
 
+// 遊戲中即時調整背景壓暗：戰鬥中調戰鬥背景、劇情中調劇情背景。
+// direction：+1 = 更暗（按 ]），-1 = 更亮（按 [）。回傳 true 代表這個按鍵有被用掉。
+// 這裡改的數字只在這次執行有效；要永久套用，把狀態列顯示的數字填回上面的 BG_DIM_BATTLE / BG_DIM_VN。
+boolean adjustBackgroundDim(int direction) {
+  if (gameState == 1) {
+    BG_DIM_BATTLE = constrain(BG_DIM_BATTLE + direction * BG_DIM_STEP, 0, 255);
+    statusLog = "戰鬥背景壓暗：" + BG_DIM_BATTLE + "（[ 變亮、] 變暗；填入 BG_DIM_BATTLE 可永久套用）";
+    return true;
+  }
+  if (gameState == 0) {
+    BG_DIM_MAP = constrain(BG_DIM_MAP + direction * BG_DIM_STEP, 0, 255);
+    statusLog = "地圖背景壓暗：" + BG_DIM_MAP + "（[ 變亮、] 變暗；填入 BG_DIM_MAP 可永久套用）";
+    return true;
+  }
+  if (gameState == 5) {
+    BG_DIM_VN = constrain(BG_DIM_VN + direction * BG_DIM_STEP, 0, 255);
+    statusLog = "劇情背景壓暗：" + BG_DIM_VN + "（[ 變亮、] 變暗；填入 BG_DIM_VN 可永久套用）";
+    return true;
+  }
+  return false;
+}
+
 // 繪製場景背景（範圍：狀態列以下的整個畫面）
 // 有圖：等比例填滿並置中裁切，並依 dimAlpha 變暗；沒圖：塗 fallback 純色（維持原本樣子）
 void drawSceneBackground(PImage img, color fallback, int dimAlpha) {
@@ -429,14 +490,24 @@ void drawSceneBackground(PImage img, color fallback, int dimAlpha) {
 // 所以第一次畫時先依「螢幕上的實際像素大小」縮放好、並把變暗效果直接做進圖裡存起來，
 // 之後每幀 1:1 直接貼上；視窗大小改變時才重算。
 HashMap<PImage, PImage> bgScaledCache = new HashMap<PImage, PImage>();
+HashMap<PImage, Integer> bgScaledDim = new HashMap<PImage, Integer>();   // 每張快取圖是用多少壓暗做的
+final int BG_CACHE_MAX = 6;
 
 void drawImageCover(PImage img, float x, float y, float w, float h, int dimAlpha) {
   int pw = max(1, round(w * uiScale));
   int ph = max(1, round(h * uiScale));
   PImage cached = bgScaledCache.get(img);
-  if (cached == null || cached.width != pw || cached.height != ph) {
+  Integer cachedDim = bgScaledDim.get(img);
+  // 視窗大小改變，或壓暗程度改變時才重新製作
+  if (cached == null || cached.width != pw || cached.height != ph || cachedDim == null || cachedDim.intValue() != dimAlpha) {
+    // 快取最多留 BG_CACHE_MAX 張，超過就全部清掉重來（重做一張只要幾十毫秒），避免劇情換很多背景後記憶體不足
+    if (cached == null && bgScaledCache.size() >= BG_CACHE_MAX) {
+      bgScaledCache.clear();
+      bgScaledDim.clear();
+    }
     cached = makeCoverImage(img, pw, ph, dimAlpha);
     bgScaledCache.put(img, cached);
+    bgScaledDim.put(img, dimAlpha);
   }
   pushMatrix();
   scale(1.0 / uiScale);   // 抵銷整體縮放，讓預先縮好的圖以原尺寸貼上

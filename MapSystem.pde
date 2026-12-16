@@ -245,7 +245,7 @@ void drawMap() {
   }
 
   // 地圖背景：固定在畫面上，不隨地圖左右捲動（缺圖時為原本的淺灰白底）
-  drawSceneBackground(imgBgMap, color(245, 245, 248), BG_DIM_MAP);
+  drawSceneBackground(getMapBackground(), color(245, 245, 248), BG_DIM_MAP);   // 依樓層所在地區換圖（見 AssetManager 的 FLOOR_BG_FILES）
 
   pushMatrix();
   translate(mapScrollX, 0);
@@ -331,11 +331,14 @@ void drawMapScrollbar() {
   fill(110, 120, 138);
   rect(thumbX, barY, thumbW, barH, 6);
 
-  // 操作提示文字
-  fill(110);
+  // 操作提示文字：淺色字加深色陰影，在亮或暗的背景上都看得清楚
+  String mapHint = "← 左鍵拖曳或滾輪捲動地圖 ｜ 右鍵自由畫線標註 →";
   textAlign(CENTER, BOTTOM);
   textSize(18);
-  text("← 左鍵拖曳或滾輪捲動地圖 ｜ 右鍵自由畫線標註 →", GAME_W / 2, barY - 8);
+  fill(0, 170);
+  text(mapHint, GAME_W / 2 + 2, barY - 6);
+  fill(245);
+  text(mapHint, GAME_W / 2, barY - 8);
 }
 
 // 地圖上 x1~x2 這段（地圖座標）在捲動後是否有任何部分出現在畫面上（左右各留 150px 緩衝）
@@ -510,6 +513,30 @@ void handleMapMouseWheel(float count) {
 }
 
 // 節點類別
+// 地圖圖示的白色外框：每張圖示只在第一次用到時做一次「加好外框的圖」並存起來
+// （外框的做法和戰鬥立繪相同，見 AssetManager 的 makeOutlinedImage；粗細是 OUTLINE_PX）
+final boolean MAP_ICON_OUTLINE = true;        // false = 圖示不加外框
+final color MAP_ICON_OUTLINE_COLOR = #FFFFFF;
+HashMap<PImage, PImage> mapIconOutlineCache = new HashMap<PImage, PImage>();
+
+// 以目前座標原點為中心畫一個 size×size 的圖示（外框畫在外圍，圖示本身大小不變）
+void drawMapIconOutlined(PImage icon, float size) {
+  if (!MAP_ICON_OUTLINE) { drawImageCachedCenter(icon, 0, 0, size, size); return; }
+  PImage outlined = mapIconOutlineCache.get(icon);
+  if (outlined == null) {
+    outlined = makeOutlinedImage(icon, MAP_ICON_OUTLINE_COLOR);
+    mapIconOutlineCache.put(icon, outlined);
+  }
+  float w = size * outlined.width / icon.width;
+  float h = size * outlined.height / icon.height;
+  drawImageCachedCenter(outlined, 0, 0, w, h);
+}
+
+// 地圖節點的圓形底色（下一步可以走的節點和目前所在的節點不套用，維持原本的橘色、綠色）
+final int MAP_NODE_BACK_GRAY = 0;              // 0 = 黑色，255 = 白色；圖示本身偏暗時可以改成 255 變成淡白色底
+final int MAP_NODE_BACK_ALPHA = 135;           // 還沒走過的節點：底色濃度，0 = 透明，255 = 不透明
+final int MAP_NODE_BACK_ALPHA_VISITED = 175;   // 已經走過的節點
+
 class Node {
   int id;
   float x, y;
@@ -538,15 +565,18 @@ class Node {
       strokeWeight(4);
       fill(255, 250, 230);
       ellipse(0, 0, 88 + sin(frameCount * 0.1) * 5, 88 + sin(frameCount * 0.1) * 5);
-    } else if (visited) {
-      noStroke();
-      fill(220);
-      ellipse(0, 0, 82, 82);
+    } else {
+      // 其他節點（還不能走到的、已經走過的）：淡黑色圓形打底，讓圖示在風景背景上看得清楚
+      // 走過的節點更暗一點並加灰白色外圈，方便分辨
+      stroke(255, visited ? 200 : 90);
+      strokeWeight(visited ? 3 : 2);
+      fill(MAP_NODE_BACK_GRAY, visited ? MAP_NODE_BACK_ALPHA_VISITED : MAP_NODE_BACK_ALPHA);
+      ellipse(0, 0, 86, 86);
     }
 
     PImage iconImg = getIconByType(type);
     if (iconImg != null) {
-      drawImageCachedCenter(iconImg, 0, 0, 72, 72);
+      drawMapIconOutlined(iconImg, 72);   // 圖示加白色外框，深色的圖示在黑底上也看得清楚
     } else {
       textAlign(CENTER, CENTER);
       if (type.equals("START")) {
