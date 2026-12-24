@@ -503,6 +503,7 @@ void executeFloorBossTurn() {
       spawnDamagePopup(pCX, stageY + 60, 0, color(255, 215, 0));
       spawnPlayerHurtFX(pCX, pCY, HIT_FX_DELAY);
     } else {
+      dmg = applySkillDefense(dmg);
       playerHP = max(0, playerHP - dmg);
       spawnDamagePopup(pCX, stageY + 60, dmg, color(255, 75, 75));
       spawnPlayerHurtFX(pCX, pCY, HIT_FX_DELAY);

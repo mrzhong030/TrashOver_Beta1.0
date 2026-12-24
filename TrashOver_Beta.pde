@@ -165,6 +165,7 @@ void setup() {
   currentFloor = 0;
   generateFloorMap(0);
   initPlayerInventory();
+  ensureSkillData();
   openMainMenu(); // 開啟遊戲先進封面；按「開始遊戲」後先命名再播放序章視覺小說
 }
 
@@ -199,6 +200,8 @@ void draw() {
     drawNameInputScreen();
   } else if (gameState == STATE_THE_END) {
     drawTheEndScreen();
+  } else if (gameState == STATE_CLEAR) {
+    drawClearScreen();
   } else if (gameState == 0) {
     drawMap();
   } else if (gameState == 5) {
@@ -213,12 +216,16 @@ void draw() {
   }
 
   // 3. 頂部狀態列（封面、命名畫面與 THE END? 畫面不顯示頂部狀態列）
-  if (gameState != STATE_MAIN_MENU && gameState != STATE_NAME_INPUT && gameState != STATE_THE_END) drawTopUI();
+  if (gameState != STATE_MAIN_MENU && gameState != STATE_NAME_INPUT && gameState != STATE_THE_END && gameState != STATE_CLEAR) drawTopUI();
+
+  // 左下角技能商店圖示（先畫，讓其他面板的遮罩能蓋住它）
+  drawSkillShopIcon();
 
   // 畫背包系統、音訊設定按鈕／面板與世界地圖按鈕／面板
   drawBackpackOverlay();
   drawAudioSettingsOverlay();
   drawWorldMapOverlay();
+  drawSkillShopPanel();
 
   // DEV 樓層／劇情快速傳送面板（輸入 Zhong67 開啟）
   drawFloorWarpOverlay();
@@ -261,10 +268,13 @@ void mousePressed() {
   if (handleFloorWarpMousePressed()) return;
   if (gameState == STATE_MAIN_MENU) { handleMainMenuMousePressed(); return; }
   if (gameState == STATE_NAME_INPUT) { handleNameInputMousePressed(); return; }
+  if (handleSkillShopMousePressed()) return;
   if (handleWorldMapMousePressed()) return;
   if (handleAudioSettingsMousePressed()) return;
   if (handleBackpackMousePressed()) return;
-  if (gameState == 0) {
+  if (gameState == STATE_CLEAR) {
+    handleClearScreenMousePressed();
+  } else if (gameState == 0) {
     handleMapMousePressed();
   } else if (gameState == 1) {
     handleBattleMousePressed();
@@ -283,7 +293,7 @@ void mousePressed() {
 
 void mouseDragged() {
   updateViewportTransform();
-  if (pauseMenuOpen || floorWarpOpen || worldMapOpen) return;
+  if (pauseMenuOpen || floorWarpOpen || worldMapOpen || skillShopOpen) return;
   if (gameState == STATE_MAIN_MENU) { handleMainMenuMouseDragged(); return; }
   if (handleAudioSettingsMouseDragged()) return;
   if (gameState == 0) {
@@ -293,7 +303,7 @@ void mouseDragged() {
 
 void mouseReleased() {
   updateViewportTransform();
-  if (pauseMenuOpen || floorWarpOpen || worldMapOpen) return;
+  if (pauseMenuOpen || floorWarpOpen || worldMapOpen || skillShopOpen) return;
   if (gameState == STATE_MAIN_MENU) { handleMainMenuMouseReleased(); return; }
   if (handleAudioSettingsMouseReleased()) return;
   if (gameState == 0) {
@@ -302,7 +312,7 @@ void mouseReleased() {
 }
 
 void mouseWheel(MouseEvent event) {
-  if (pauseMenuOpen || floorWarpOpen || backpackOpen || worldMapOpen) return;
+  if (pauseMenuOpen || floorWarpOpen || backpackOpen || worldMapOpen || skillShopOpen) return;
   if (gameState == 0) {
     handleMapMouseWheel(event.getCount());
   }
@@ -315,6 +325,10 @@ void keyPressed() {
   }
   if (key == ESC) {
     key = 0;
+    if (skillShopOpen) {
+      toggleSkillShop();
+      return;
+    }
     if (worldMapOpen) {
       worldMapOpen = false;
       playSFX(SFX_CLICK);
@@ -333,8 +347,8 @@ void keyPressed() {
   // [ 和 ]：即時調整目前場景（戰鬥或劇情）的背景壓暗程度
   if (key == '[' && adjustBackgroundDim(-1)) return;
   if (key == ']' && adjustBackgroundDim(1)) return;
-  handleBackpackKey();
-  if ((key == 'm' || key == 'M') && canOpenBackpack()) {
+  if (!skillShopOpen) handleBackpackKey();
+  if ((key == 'm' || key == 'M') && canOpenBackpack() && !skillShopOpen) {
     toggleWorldMap();
     return;
   }
@@ -346,7 +360,10 @@ void keyPressed() {
       cheatInputBuffer = cheatInputBuffer.substring(cheatInputBuffer.length() - 16);
     }
 
-    if (cheatInputBuffer.endsWith("xciskk")) {
+    if (cheatInputBuffer.endsWith("tth")) {
+      cheatInputBuffer = "";
+      activateSkillCheat();
+    } else if (cheatInputBuffer.endsWith("xciskk")) {
       cheatInputBuffer = "";
       activateDevCheat();
     } else if (cheatInputBuffer.endsWith("zhong67")) {

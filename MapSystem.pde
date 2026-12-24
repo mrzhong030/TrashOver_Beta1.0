@@ -409,6 +409,8 @@ void enterNode(Node n) {
       currentEventDesc = "文本組尚未填寫此事件內容。";
       currentEventChoices = null;
     }
+  } else if (n.type.equals("STORY") && endlessMode) {
+    enterEndlessRest();
   } else if (n.type.equals("STORY")) {
     JSONObject story = getMainStory("story_" + currentFloor);
     startVisualNovel(story, false);
@@ -423,6 +425,7 @@ void enterNode(Node n) {
     currentEventDesc = "「同學，要不要買點清潔用品再進去？」";
     initShop();
   }
+  if (endlessMode) applyEndlessNode(n);
 }
 
 String getBossNameForFloor(int floor) {

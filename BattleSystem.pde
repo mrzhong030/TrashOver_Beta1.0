@@ -126,8 +126,8 @@ String[] playerSkills = {
 };
 
 String[] skillDescs = {
-  "造成 14~22 點穩定傷害，並順勢回復 12 點能量。",
-  "消耗 25 點能量，造成 48~66 點強力爆發傷害。"
+  "傷害 14~22，回復 12 能量",
+  "傷害 48~66 強力爆發"
 };
 
 int itemPage = 0;
@@ -510,6 +510,7 @@ void resetBattle() {
   resetFloorBossState();
   resetMobSkillState();
   resetDormGodState();
+  resetSkillBattleState();
 }
 
 // ============================================
@@ -960,6 +961,8 @@ void drawBattleUI() {
     }
   }
 
+  updateAndDrawSkillFX();
+
   float boxX = 120;
   float boxY = 585;
   float boxW = GAME_W - 240;
@@ -1038,25 +1041,7 @@ void drawBattleUI() {
     }
     text(header, boxX + 55, boxY + 35);
 
-    float btnW = 680;
-    float btnH = 125;
-    for (int i = 0; i < playerSkills.length; i++) {
-      float bx = boxX + 60 + i * (btnW + 70);
-      float by = boxY + 100;
-      boolean canUse = ((i == 0) || (playerEnergy >= VACUUM_ENERGY_COST)) && isCH0SkillAllowed(i);
-      color btnAccent = canUse ? color(255, 160, 40) : color(95);
-      String btnText = playerSkills[i] + "\n" + skillDescs[i];
-      if (i == 1 && playerEnergy < VACUUM_ENERGY_COST) {
-        btnText += "【能量不足】";
-      } else if (isCH0TutorialActive() && !isCH0SkillAllowed(i)) {
-        btnText += "【教學步驟未到】";
-      }
-      drawUTButton(btnText, bx, by, btnW, btnH, btnAccent);
-
-      if (isCH0TutorialActive() && !ch0ModalOpen && isCH0SkillAllowed(i)) {
-        drawPointerArrow(bx - 8, by + btnH / 2.0, "LEFT", color(255, 210, 50));
-      }
-    }
+    drawBattleSkillButtons();
     drawUTButton("← 返回", boxX + boxW - 260, boxY + boxH - 105, 210, 72, color(160));
 
   } else if (battleState == BattleState.ITEM_SELECT) {
@@ -1285,6 +1270,7 @@ void handleBattleMousePressed() {
         return;
       }
       playSFX(SFX_CLICK);
+      skillPage = 0;
       if (isCH0TutorialActive()) {
         ch0TutStep = !ch0DidBasicAttack ? 1 : 6;
       }
@@ -1337,20 +1323,7 @@ void handleBattleMousePressed() {
       battleState = BattleState.MENU;
       return;
     }
-    float btnW = 680;
-    float btnH = 125;
-    for (int i = 0; i < playerSkills.length; i++) {
-      float bx = boxX + 60 + i * (btnW + 70);
-      float by = boxY + 100;
-      if (overBtn(bx, by, btnW, btnH)) {
-        if (!isCH0SkillAllowed(i)) {
-          triggerCH0LockWarning(i == 0 ? "請點右側【狂暴吸塵器】！" : "第一步請先點左側【普攻：揮舞掃把】！");
-          return;
-        }
-        executePlayerSkill(i);
-        return;
-      }
-    }
+    handleBattleSkillClick();
     return;
   }
 
@@ -1405,10 +1378,7 @@ void executePlayerSkill(int skillIdx) {
   int dmg = 0;
   if (skillIdx == 0) {
     dmg = (int)random(14, 23) + playerAttackBuff;
-    dmg = applyAuntieInflationShield(dmg);
-    if (isFloor1To3Boss()) dmg = applyFloorBossIncomingDmg(dmg);
-    if (isNormalOrEliteMob()) dmg = applyMobIncomingDmg(dmg);
-    if (isDormGodBoss()) dmg = applyDormGodIncomingDmg(dmg);
+    dmg = modifyOutgoingDmg(dmg);
     int gain = 12;
     if (isShopStealBattle && auntieChillActive) {
       gain = gain / 2;
@@ -1426,10 +1396,7 @@ void executePlayerSkill(int skillIdx) {
   } else {
     playerEnergy = max(0, playerEnergy - VACUUM_ENERGY_COST);
     dmg = (int)random(48, 67) + playerAttackBuff;
-    dmg = applyAuntieInflationShield(dmg);
-    if (isFloor1To3Boss()) dmg = applyFloorBossIncomingDmg(dmg);
-    if (isNormalOrEliteMob()) dmg = applyMobIncomingDmg(dmg);
-    if (isDormGodBoss()) dmg = applyDormGodIncomingDmg(dmg);
+    dmg = modifyOutgoingDmg(dmg);
     enemyHP = max(0, enemyHP - dmg);
     if (isCH0TutorialActive()) {
       ch0DidSkillAttack = true;
@@ -1524,10 +1491,7 @@ void useItem(int itemIdx) {
     currentDialogue = "* 你喝下了「" + it.name + "」！\n* 大幅恢復了 " + it.value + " 點能量！";
     spawnHealPlusEffects(playerCenterX, playerCenterY, cardW, cardH, color(80, 215, 255));
   } else if (it.type.equals("damage")) {
-    int dmg = applyAuntieInflationShield(it.value + playerAttackBuff);
-    if (isFloor1To3Boss()) dmg = applyFloorBossIncomingDmg(dmg);
-    if (isNormalOrEliteMob()) dmg = applyMobIncomingDmg(dmg);
-    if (isDormGodBoss()) dmg = applyDormGodIncomingDmg(dmg);
+    int dmg = modifyOutgoingDmg(it.value + playerAttackBuff);
     enemyHP = max(0, enemyHP - dmg);
     triggerAttackAnim(1);
     enemyShakeTimer = 18;
@@ -1572,7 +1536,7 @@ void useItem(int itemIdx) {
   battleState = BattleState.PLAYER_MSG;
 }
 
-void executeEnemyTurn() {
+void resolveEnemyAction() {
   if (isShopStealBattle) {
     executeShopKeeperBossTurn();
     return;
@@ -1617,6 +1581,7 @@ void executeEnemyTurn() {
     return;
   }
 
+  enemyDmg = applySkillDefense(enemyDmg);
   playerHP = max(0, playerHP - enemyDmg);
   playSFX(SFX_HIT);
   spawnDamagePopup(basePlayerX + cardW / 2, stageY + 60, enemyDmg, color(255, 75, 75));
@@ -1630,6 +1595,12 @@ void executeEnemyTurn() {
 
 void handleBossDefeat() {
   hasBattleSnapshot = false;
+  unlockMonsterSkills(enemyName);
+  // 無限模式：只有關底由這裡接手，小怪和商店偷竊戰沿用原本流程
+  if (endlessMode && currentNode.type.equals("BOSS")) {
+    finishEndlessBoss();
+    return;
+  }
 
   // --- 特殊戰鬥：擊敗福利社阿姨 ---
   if (isShopStealBattle) {

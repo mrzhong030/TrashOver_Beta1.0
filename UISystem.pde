@@ -316,7 +316,9 @@ void drawTopUI() {
 
   fill(255);
   text("回收金: $" + money, 495, 40);
-  if (currentFloor == 0) {
+  if (endlessMode) {
+    text("無限 第 " + endlessWave + " 輪", 715, 40);
+  } else if (currentFloor == 0) {
     text("第 0 層 (教學)", 715, 40);
   } else if (currentFloor < 5) {
     text("第 " + currentFloor + " / 4 層", 715, 40);
@@ -636,6 +638,7 @@ void handleEventMousePressed() {
 }
 
 void restartNewRun() {
+  endlessMode = false;
   currentFloor = 0;
   maxHP = 70;
   playerHP = maxHP;
@@ -650,6 +653,7 @@ void restartNewRun() {
   shopStealWarning = "";
 
   initPlayerInventory();
+  resetOwnedSkills();
   backpackOpen = false;
   backpackPage = 0;
   backpackMsg = "";
@@ -712,6 +716,7 @@ void openFloorWarpMenu() {
 }
 
 void warpToFloorForDebug(int targetFloor) {
+  endlessMode = false;
   floorWarpOpen = false;
 
   resetBattle();
@@ -743,6 +748,7 @@ void playStoryForDebug(String storyId, boolean isPrologue, boolean goToEnding) {
 }
 
 void warpToStoryNodeForDebug(int targetFloor) {
+  endlessMode = false;
   floorWarpOpen = false;
   resetBattle();
   clearScriptCustomAudio();

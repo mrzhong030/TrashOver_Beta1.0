@@ -335,7 +335,7 @@ AudioTrack getSceneBGM() {
   if (gameState == 5 && scriptBGMTrack != null) {
     return scriptBGMTrack;
   }
-  if (gameState == STATE_THE_END) {
+  if (gameState == STATE_THE_END || gameState == STATE_CLEAR) {
     return bgmTracks[4]; // 播放 BGM_Ending.wav
   }
   // 戰鬥中遇到福利社神秘阿姨時，切換為專屬 Boss 音樂
