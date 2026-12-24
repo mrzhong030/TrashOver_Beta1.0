@@ -459,6 +459,7 @@ ArrayList<AuntieReceipt> auntieReceipts = new ArrayList<AuntieReceipt>();
 ArrayList<AuntieCrosshair> auntieCrosshairs = new ArrayList<AuntieCrosshair>();
 
 void resetShopKeeperBossFX() {
+  resetAuntieCutscene();
   auntieAttackType = -1;
   auntieAnimTimer = 0;
   auntieEnraged = false;
@@ -495,6 +496,7 @@ void startShopKeeperBattle() {
 
   saveBattleSnapshot();
   gameState = 1;
+  startAuntieIntro();
   currentDialogue = "* 「敢在福利社伸手？今天就讓你見識什麼叫做真正的『終末清倉』！」\n* 【極高難度隱藏戰】阿姨身上散發著令人窒息的資本壓迫感…";
   statusLog = "觸發災厄級隱藏 BOSS 戰：福利社神秘阿姨（HP " + enemyMaxHP + "）！";
 }

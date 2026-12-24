@@ -111,6 +111,10 @@ void generateFloorMap(int floor) {
 
   balanceExploreNodes(exploreNodes, 1, 1);
 
+  // 每層必定有一格裡世界，放在岔路上，可以選擇不走
+  placeInnerNode(exploreNodes);
+  innerFightActive = false;
+
   // 3. 最後 3 欄：STORY -> SHOP（若阿姨未被擊敗）-> BOSS 嚴格等距排列
   Node storyNode = new Node(nodeId++, startX + colIndex * colSpacing, centerY, "STORY");
   nodes.add(storyNode);
@@ -140,6 +144,36 @@ void generateFloorMap(int floor) {
 
   mapScrollX = 0;
   targetMapScrollX = 0;
+}
+
+// 把一個探索格換成裡世界：優先挑「所有上一格都還有別條路」的位置
+void placeInnerNode(ArrayList<Node> explore) {
+  ArrayList<Node> best = new ArrayList<Node>();
+  for (Node n : explore) {
+    boolean optional = true;
+    for (Node p : nodes) {
+      if (p.next.contains(n) && p.next.size() < 2) optional = false;
+    }
+    if (optional && n.type.equals("BATTLE")) best.add(n);
+  }
+  if (best.isEmpty()) {
+    for (Node n : explore) {
+      for (Node o : explore) {
+        if (o != n && o.x == n.x) { best.add(n); break; }
+      }
+    }
+  }
+  Node inner = best.get((int)random(best.size()));
+  inner.type = "INNER";
+  // 只能通往裡世界的上一格，補一條到旁邊格子的路
+  for (Node p : nodes) {
+    if (!p.next.contains(inner) || p.next.size() > 1) continue;
+    Node side = null;
+    for (Node o : explore) {
+      if (o != inner && o.x == inner.x && (side == null || abs(o.y - p.y) < abs(side.y - p.y))) side = o;
+    }
+    if (side != null) p.next.add(side);
+  }
 }
 
 String rollWeightedExploreType() {
@@ -409,6 +443,8 @@ void enterNode(Node n) {
       currentEventDesc = "文本組尚未填寫此事件內容。";
       currentEventChoices = null;
     }
+  } else if (n.type.equals("INNER")) {
+    enterInnerWorld();
   } else if (n.type.equals("STORY") && endlessMode) {
     enterEndlessRest();
   } else if (n.type.equals("STORY")) {
@@ -426,6 +462,8 @@ void enterNode(Node n) {
     initShop();
   }
   if (endlessMode) applyEndlessNode(n);
+  // 關底入場動畫（阿姨有自己的版本）
+  if (n.type.equals("BOSS") && !isShopStealBattle && currentFloor >= 1) startBossIntro();
 }
 
 String getBossNameForFloor(int floor) {
@@ -593,6 +631,13 @@ class Node {
         drawDevilIcon(color(220, 40, 30), true);
       } else if (type.equals("STORY")) {
         drawOpenBookIcon();
+      } else if (type.equals("INNER")) {
+        noFill();
+        stroke(130, 70, 190);
+        strokeWeight(5);
+        for (int i = 0; i < 4; i++) {
+          arc(0, 0, 14 + i * 14, 14 + i * 14, i * HALF_PI, i * HALF_PI + PI * 1.5);
+        }
       } else if (type.equals("SHOP")) {
         drawShoppingCartIcon();
       }

@@ -1119,6 +1119,14 @@ void drawBattleUI() {
     drawCH0CenterTutorialModal();
   }
 
+  if (updateAndDrawBossCutscene()) {
+    return;
+  }
+
+  if (updateAndDrawAuntieCutscene()) {
+    return;
+  }
+
   if (updateAndDrawDormGodCutscene()) {
     return;
   }
@@ -1204,6 +1212,8 @@ void drawHPBar(float x, float y, float w, int val, int maxVal, color barColor, S
 
 void handleBattleMousePressed() {
   if (dormGodCutsceneActive || dormGodDeathCutsceneActive) return;
+  if (auntieIntroActive || auntieDeathActive) return;
+  if (bossIntroActive || bossDeathActive) return;
 
   if (isCH0TutorialActive() && ch0ModalOpen) {
     if (overBtn(ch0ConfirmBtnX, ch0ConfirmBtnY, ch0ConfirmBtnW, ch0ConfirmBtnH)) {
@@ -1232,7 +1242,11 @@ void handleBattleMousePressed() {
   float boxH = 435;
 
   if (battleState == BattleState.PLAYER_MSG) {
-    if (battleWon) {
+    if (battleWon && isShopStealBattle) {
+      startAuntieDeath();   // 播完擊殺動畫才結算
+    } else if (battleWon && isFloorBossNode()) {
+      startBossDeath();
+    } else if (battleWon) {
       handleBossDefeat();
     } else {
       executeEnemyTurn();
@@ -1596,6 +1610,11 @@ void resolveEnemyAction() {
 void handleBossDefeat() {
   hasBattleSnapshot = false;
   unlockMonsterSkills(enemyName);
+  money += passiveValue("GOLD");
+  if (innerFightActive) {
+    finishInnerFight();
+    return;
+  }
   // 無限模式：只有關底由這裡接手，小怪和商店偷竊戰沿用原本流程
   if (endlessMode && currentNode.type.equals("BOSS")) {
     finishEndlessBoss();

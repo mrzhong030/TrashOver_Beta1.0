@@ -134,6 +134,7 @@ void resetOwnedSkills() {
   skillOwnerUnlocked = new boolean[SKILL_OWNER_KEYS.length];
   skillCheatUnlock = false;
   skillShopOpen = false;
+  resetInnerWorld();
   skillShopMsg = "";
 }
 
@@ -162,23 +163,28 @@ void resetSkillBattleState() {
   clearSkillFX();
 }
 
+// 已買的被動技能 + 持有的飾品
 int passiveValue(String fx) {
+  int total = 0;
   for (MonsterSkill s : monsterSkills) {
-    if (s.owned && s.passive && s.fx.equals(fx)) return s.val;
+    if (s.owned && s.passive && s.fx.equals(fx)) total += s.val;
   }
-  return 0;
+  // 復活取較高者，其餘相加
+  return fx.equals("REVIVE") ? max(total, relicSum(fx)) : total + relicSum(fx);
 }
 
 // ---------- 傷害計算 ----------
 // 玩家對敵人的傷害：技能被動加成 + 原本各 Boss／小怪的減傷機制
 int modifyOutgoingDmg(int raw) {
-  float mult = 1.0 + passiveValue("LAW") / 100.0;
+  float mult = 1.0 + (passiveValue("LAW") + passiveValue("ATK")) / 100.0;
   if (playerHP <= maxHP * 0.3) mult += passiveValue("DESPERATE") / 100.0;
   int dmg = round(raw * mult);
+  if (random(100) < passiveValue("CRIT")) dmg = round(dmg * 1.5);
   dmg = applyAuntieInflationShield(dmg);
   if (isFloor1To3Boss()) dmg = applyFloorBossIncomingDmg(dmg);
   if (isNormalOrEliteMob()) dmg = applyMobIncomingDmg(dmg);
   if (isDormGodBoss()) dmg = applyDormGodIncomingDmg(dmg);
+  playerHP = min(maxHP, playerHP + dmg * passiveValue("LIFE") / 100);
   return dmg;
 }
 
@@ -190,7 +196,7 @@ int applySkillDefense(int raw) {
   float inflation = min(money * 0.003, passiveValue("INFLATION") / 100.0);
   // 各種減傷相乘，不會疊到 100% 免傷
   float grow = endlessMode ? 1 + ENDLESS_DMG_GROWTH * (endlessWave - 1) : 1;
-  float result = raw * grow * (1 - cut) * (1 - law) * (1 - inflation);
+  float result = raw * grow * (1 - cut) * (1 - law) * (1 - inflation) * (1 - min(50, passiveValue("DEF")) / 100.0);
   int dmg = max(1, round(result) - passiveValue("ARMOR"));
   skillBlocked = round(raw * grow) - dmg;
   skillEndlessBonus = round(raw * grow) - raw;
@@ -346,7 +352,7 @@ void executeEnemyTurn() {
       skillReviveUsed = true;
       playerHP = max(1, maxHP * passiveValue("REVIVE") / 100);
       spawnSkillRing(400, 275, color(255, 225, 110));
-      currentDialogue += "\n* 【神格復活】你重新站了起來！（HP " + playerHP + "）";
+      currentDialogue += "\n* 【復活】你重新站了起來！（HP " + playerHP + "）";
     } else {
       return;
     }
@@ -365,7 +371,7 @@ void executeEnemyTurn() {
   if (skillWasHit && thorns > 0) {
     enemyHP = max(0, enemyHP - thorns);
     spawnHitFX(GAME_W - 400, 275, color(210, 150, 110), 1, true, HIT_FX_DELAY);
-    currentDialogue += "\n* 【生鏽鐵皮】反彈了 " + thorns + " 點傷害。";
+    currentDialogue += "\n* 【反傷】反彈了 " + thorns + " 點傷害。";
     if (enemyHP <= 0) finishEnemyBySkill(currentDialogue);
   }
 }
