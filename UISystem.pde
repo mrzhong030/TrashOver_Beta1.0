@@ -2,11 +2,6 @@
 // UISystem.pde - 頂部狀態列、按鈕、事件彈窗、「THE END?」畫面、玩家命名畫面與 DEV 傳送選單（1920x1080 適配版）
 // ============================================
 
-// ============================================
-// 通關「THE END?」專屬畫面（gameState = 7）
-// 美術組預留：可載入 data/bg_the_end.png 作為通關背景圖（缺失時自動顯示深色星空質感底色）
-// 文本組預留：副標題「(第五章12/24 00:00上線)」可依實際檔期調整
-// ============================================
 final int STATE_THE_END = 7;
 PImage imgBgTheEnd = null;
 boolean theEndBgChecked = false;
@@ -23,7 +18,6 @@ void openTheEndScreen() {
 void drawTheEndScreen() {
   pushStyle();
 
-  // 1. 背景：若有美術組提供的 bg_the_end.png 則鋪滿，否則繪製深邃暗紫黑背景
   if (imgBgTheEnd != null) {
     drawImageCover(imgBgTheEnd, 0, 0, GAME_W, GAME_H, 110);
   } else {
@@ -32,31 +26,25 @@ void drawTheEndScreen() {
     rect(0, 0, GAME_W, GAME_H);
   }
 
-  // 外框裝飾線
   noFill();
   stroke(255, 220, 110, 90);
   strokeWeight(3);
   rect(60, 110, GAME_W - 120, GAME_H - 170, 16);
 
-  // 2. 主標題：THE END?（帶微幅呼吸光暈感）
   float pulse = sin(frameCount * 0.05) * 6;
   textAlign(CENTER, CENTER);
 
-  // 文字陰影
   fill(0, 180);
   textSize(128);
   text("THE END?", GAME_W / 2.0 + 5, GAME_H * 0.40 + 5 + pulse * 0.3);
 
-  // 主字體
   fill(255, 235, 140);
   text("THE END?", GAME_W / 2.0, GAME_H * 0.40 + pulse * 0.3);
 
-  // 3. 副標題：(第五章12/24 00:00上線)
   fill(210, 220, 240);
   textSize(34);
   text("(第五章12/24 00:00上線)", GAME_W / 2.0, GAME_H * 0.54);
 
-  // 4. 重新遊玩按鈕
   float btnW = 320;
   float btnH = 82;
   float btnX = (GAME_W - btnW) / 2.0;
@@ -78,11 +66,6 @@ void handleTheEndMousePressed() {
   }
 }
 
-// ============================================
-// 玩家命名畫面（gameState = 8，位於主選單「開始遊戲」與序章 story_0 之間）
-// 美術組預留：可載入 data/bg_name_input.png 作為命名畫面背景（缺失時自動顯示深色質感底色）
-// 文本組預留：劇本中說話者為「主角」或台詞包含「OOO」、「{playerName}」、「{玩家名稱}」會自動替換為玩家輸入名稱
-// ============================================
 final int STATE_NAME_INPUT = 8;
 PImage imgBgNameInput = null;
 boolean nameInputBgChecked = false;
@@ -102,7 +85,6 @@ void openNameInputScreen() {
   gameState = STATE_NAME_INPUT;
 }
 
-// 過濾只保留中文字、英文字母與數字
 String sanitizePlayerName(String raw) {
   if (raw == null) return "";
   StringBuilder sb = new StringBuilder();
@@ -121,7 +103,6 @@ String sanitizePlayerName(String raw) {
 void drawNameInputScreen() {
   pushStyle();
 
-  // 1. 背景（美術組預留 bg_name_input.png）
   if (imgBgNameInput != null) {
     drawImageCover(imgBgNameInput, 0, 0, GAME_W, GAME_H, 120);
   } else if (imgBgMainMenu != null) {
@@ -132,7 +113,6 @@ void drawNameInputScreen() {
     rect(0, 0, GAME_W, GAME_H);
   }
 
-  // 2. 中央面板
   float pw = 920;
   float ph = 560;
   float px = (GAME_W - pw) / 2.0;
@@ -143,7 +123,6 @@ void drawNameInputScreen() {
   strokeWeight(4);
   rect(px, py, pw, ph, 18);
 
-  // 標題與說明
   fill(255, 225, 110);
   noStroke();
   textAlign(CENTER, TOP);
@@ -154,7 +133,6 @@ void drawNameInputScreen() {
   textSize(22);
   text("支援中文、英文與數字（最多 " + MAX_PLAYER_NAME_LEN + " 個字元）", GAME_W / 2.0, py + 108);
 
-  // 3. 文字輸入框
   float boxW = 660;
   float boxH = 86;
   float boxX = (GAME_W - boxW) / 2.0;
@@ -165,7 +143,6 @@ void drawNameInputScreen() {
   strokeWeight(3.5);
   rect(boxX, boxY, boxW, boxH, 12);
 
-  // 顯示輸入文字與閃爍游標
   String cursor = ((frameCount / 25) % 2 == 0) ? "|" : "";
   noStroke();
   textAlign(CENTER, CENTER);
@@ -178,7 +155,6 @@ void drawNameInputScreen() {
     text(nameInputBuffer + cursor, GAME_W / 2.0, boxY + boxH / 2.0 - 2);
   }
 
-  // 字數統計與提示訊息
   fill(160, 175, 195);
   textAlign(RIGHT, TOP);
   textSize(19);
@@ -191,12 +167,10 @@ void drawNameInputScreen() {
     text("※ " + nameInputWarning, boxX + 8, boxY + boxH + 10);
   }
 
-  // 4. 輔助按鈕列：系統中文輸入框 / 清空
   float subBtnY = py + 312;
   drawUTButton("使用中文輸入法視窗", boxX, subBtnY, 320, 62, color(110, 200, 255));
   drawUTButton("清空重填", boxX + boxW - 210, subBtnY, 210, 62, color(180));
 
-  // 5. 底部確認與返回按鈕
   float mainBtnY = py + ph - 115;
   drawMenuButton("返回封面", px + 90, mainBtnY, 280, 74);
   drawMenuButton("確認出發 ▶", px + pw - 370, mainBtnY, 280, 74);
@@ -239,7 +213,7 @@ void confirmPlayerNameAndStartPrologue() {
   }
   playerName = finalName;
   playSFX(SFX_CLICK);
-  startVisualNovel(getMainStory("story_0"), true); // 確認名稱後正式進入序章
+  startVisualNovel(getMainStory("story_0"), true);
 }
 
 void handleNameInputMousePressed() {
@@ -256,14 +230,12 @@ void handleNameInputMousePressed() {
   float subBtnY = py + 312;
   float mainBtnY = py + ph - 115;
 
-  // 點擊輸入框本體或「使用中文輸入法視窗」按鈕皆可叫出原生中文輸入對話框
   if (overBtn(boxX, boxY, boxW, boxH) || overBtn(boxX, subBtnY, 320, 62)) {
     playSFX(SFX_CLICK);
     openSystemChineseInputDialog();
     return;
   }
 
-  // 清空按鈕
   if (overBtn(boxX + boxW - 210, subBtnY, 210, 62)) {
     playSFX(SFX_CLICK);
     nameInputBuffer = "";
@@ -271,14 +243,12 @@ void handleNameInputMousePressed() {
     return;
   }
 
-  // 返回封面
   if (overBtn(px + 90, mainBtnY, 280, 74)) {
     playSFX(SFX_CLICK);
     openMainMenu();
     return;
   }
 
-  // 確認出發（進入序章）
   if (overBtn(px + pw - 370, mainBtnY, 280, 74)) {
     confirmPlayerNameAndStartPrologue();
   }
@@ -331,7 +301,6 @@ void drawTopUI() {
   String hpLabel = godMode ? "HP: ∞ (無敵)" : ("HP: " + playerHP + "/" + maxHP);
   text(hpLabel, 40, 40);
 
-  // 能量文字與迷你能量條
   fill(100, 210, 255);
   text("能量: " + playerEnergy + "/" + maxEnergy, 260, 26);
 
@@ -363,11 +332,6 @@ boolean overBtn(float x, float y, float w, float h) {
   return vMouseX > x && vMouseX < x + w && vMouseY > y && vMouseY < y + h;
 }
 
-// ============================================
-// 自適應按鈕與文字排版輔助函式
-// ============================================
-
-// 計算文字在指定 maxW 寬度下自動換行後的行數（考慮 \n 與中英文逐字寬度）
 int countWrappedLines(String str, float maxW, float fontSize) {
   if (str == null || str.isEmpty()) return 1;
   pushStyle();
@@ -396,7 +360,6 @@ int countWrappedLines(String str, float maxW, float fontSize) {
   return max(1, lines);
 }
 
-// 計算自適應標題最適合的字級（若超過 2 行，自動縮小到 minSize 並保留換行）
 float fitPopupTitleSize(String title, float maxW, float baseSize, float minSize) {
   float sz = baseSize;
   while (sz > minSize && countWrappedLines(title, maxW, sz) > 2) {
@@ -409,7 +372,6 @@ void drawButton(String label, float x, float y, float w, float h) {
   drawButtonWrapped(label, x, y, w, h, 22);
 }
 
-// 支援自動換行與左右內距的按鈕繪製（避免長選項衝出按鈕邊界）
 void drawButtonWrapped(String label, float x, float y, float w, float h, float fontSize) {
   boolean hover = overBtn(x, y, w, h);
   pushStyle();
@@ -429,7 +391,6 @@ void drawButtonWrapped(String label, float x, float y, float w, float h, float f
   popStyle();
 }
 
-// 計算每個事件選項按鈕的動態尺寸與位置：[i][0]=x, [i][1]=y, [i][2]=w, [i][3]=h
 float[][] computeEventChoiceRects(float popupW, float choicesTopY) {
   if (currentEventChoices == null || currentEventChoices.size() == 0) {
     float[][] single = new float[1][4];
@@ -443,14 +404,13 @@ float[][] computeEventChoiceRects(float popupW, float choicesTopY) {
   int n = currentEventChoices.size();
   float[][] rects = new float[n][4];
   float minBtnW = 420;
-  float maxBtnW = popupW - 140; // 留左右安全邊距，絕不超出白框
+  float maxBtnW = popupW - 140;
   float fontSize = 22;
   float lineH = fontSize * 1.35;
   float padX = 28;
   float padY = 16;
   float gap = 16;
 
-  // 1. 先找出所有選項中最寬需要多寬（讓同組選項按鈕對齊等寬，視覺更整齊）
   pushStyle();
   textSize(fontSize);
   float unifiedW = minBtnW;
@@ -462,7 +422,6 @@ float[][] computeEventChoiceRects(float popupW, float choicesTopY) {
   unifiedW = constrain(unifiedW, minBtnW, maxBtnW);
   popStyle();
 
-  // 2. 依統一寬度計算每個選項換行後的各自高度與 Y 座標
   float currY = choicesTopY;
   for (int i = 0; i < n; i++) {
     String label = currentEventChoices.getJSONObject(i).getString("text");
@@ -488,12 +447,11 @@ void drawRoomPopup() {
     return;
   }
 
-  float popupW = 960; // 1920 畫布的一半寬度，長標題與長選項更舒適
+  float popupW = 960;
   float contentW = popupW - 120;
   float topPad = 42;
   float bottomPad = 42;
 
-  // --- 狀態 A：事件結果畫面 ---
   if (gameState == 2 && eventResultShown) {
     String fullTitle = currentEventTitle + " - 結果";
     float titleSize = fitPopupTitleSize(fullTitle, contentW, 32, 24);
@@ -521,14 +479,12 @@ void drawRoomPopup() {
     rect(GAME_W / 2.0, centerY, popupW, popupH, 18);
     rectMode(CORNER);
 
-    // 自動換行標題
     fill(30);
     textAlign(CENTER, TOP);
     textSize(titleSize);
     textLeading(titleSize * 1.35);
     text(fullTitle, GAME_W / 2.0 - contentW / 2.0, topY + topPad, contentW, titleH + 12);
 
-    // 自動換行結果內文
     fill(50);
     textAlign(CENTER, TOP);
     textSize(bodySize);
@@ -540,7 +496,6 @@ void drawRoomPopup() {
     return;
   }
 
-  // --- 狀態 B：事件題目＋選項畫面（或結局畫面） ---
   float titleSize = fitPopupTitleSize(currentEventTitle, contentW, 32, 24);
   int titleLines = countWrappedLines(currentEventTitle, contentW, titleSize);
   float titleH = titleLines * (titleSize * 1.35);
@@ -549,7 +504,6 @@ void drawRoomPopup() {
   int descLines = countWrappedLines(currentEventDesc, contentW, descSize);
   float descH = max(80, descLines * (descSize * 1.45));
 
-  // 先試算選項區總高度，讓外框高度一起自適應
   float choicesTotalH = 65;
   if (gameState == 2) {
     float[][] choiceRects = computeEventChoiceRects(popupW, 0);
@@ -568,14 +522,12 @@ void drawRoomPopup() {
   rect(GAME_W / 2.0, centerY, popupW, popupH, 18);
   rectMode(CORNER);
 
-  // 1. 自動換行標題（保證不左右溢出）
   fill(30);
   textAlign(CENTER, TOP);
   textSize(titleSize);
   textLeading(titleSize * 1.35);
   text(currentEventTitle, GAME_W / 2.0 - contentW / 2.0, topY + topPad, contentW, titleH + 12);
 
-  // 2. 自動換行事件敘述
   float descTopY = topY + topPad + titleH + 22;
   fill(80);
   textAlign(CENTER, TOP);
@@ -583,7 +535,6 @@ void drawRoomPopup() {
   textLeading(descSize * 1.45);
   text(currentEventDesc, GAME_W / 2.0 - contentW / 2.0, descTopY, contentW, descH + 12);
 
-// 3. 繪製自適應選項按鈕
   float choicesTopY = descTopY + descH + 28;
   if (gameState == 2) {
     drawEventChoices(popupW, choicesTopY);
@@ -646,7 +597,6 @@ void handleEventMousePressed() {
     return;
   }
 
-  // 同步計算與 drawRoomPopup 完全一致的按鈕座標
   float titleSize = fitPopupTitleSize(currentEventTitle, contentW, 32, 24);
   float titleH = countWrappedLines(currentEventTitle, contentW, titleSize) * (titleSize * 1.35);
   float descSize = 22;
@@ -685,7 +635,6 @@ void handleEventMousePressed() {
   }
 }
 
-// 完整重置回到第 0 層（進入序章前先開啟玩家命名畫面）
 void restartNewRun() {
   currentFloor = 0;
   maxHP = 70;
@@ -694,25 +643,28 @@ void restartNewRun() {
   playerEnergy = maxEnergy;
   money = 20;
 
-  // 重置背包道具與分頁／面板狀態
+  // 重置福利社偷竊事件狀態
+  shopStealCount = 0;
+  shopKeeperDefeated = false;
+  isShopStealBattle = false;
+  shopStealWarning = "";
+
   initPlayerInventory();
   backpackOpen = false;
   backpackPage = 0;
   backpackMsg = "";
   itemPage = 0;
 
-  // 重置事件彈窗與狀態列提示
   eventResultShown = false;
   currentEventResultText = "";
   currentEventChoices = null;
   statusLog = "歡迎來到《TrashOver》！";
 
-  // 清除作弊與無敵狀態、重置戰鬥與第 0 層地圖
   godMode = false;
   cheatInputBuffer = "";
   resetBattle();
   generateFloorMap(0);
-  openNameInputScreen(); // 先讓玩家填入名稱，確認後再播放序章 story_0
+  openNameInputScreen();
 }
 
 void handleEndingMousePressed() {
@@ -737,23 +689,18 @@ void handleEndingMousePressed() {
   float endStartX = GAME_W / 2.0 - (endBtnW * 2 + endGap) / 2.0;
   float endBtnY = topY + popupH - bottomPad - endBtnH;
 
-  // 1. 重新戰鬥（保留目前樓層與地圖進度，還原戰前狀態重打本場敵人）
   if (overBtn(endStartX, endBtnY, endBtnW, endBtnH)) {
     playSFX(SFX_CLICK);
     retryCurrentBattle();
     return;
   }
 
-  // 2. 重新開始整局（回到第 0 層重新命名）
   if (overBtn(endStartX + endBtnW + endGap, endBtnY, endBtnW, endBtnH)) {
     playSFX(SFX_CLICK);
     restartNewRun();
   }
 }
-// ============================================
-// DEV 測試面板：輸入 "Zhong67" 開啟樓層與劇情快速跳轉
-// 方便檢視各層地圖 Bug、美術組驗收背景立繪、文本組預覽劇情
-// ============================================
+
 boolean floorWarpOpen = false;
 
 void openFloorWarpMenu() {
@@ -767,7 +714,6 @@ void openFloorWarpMenu() {
 void warpToFloorForDebug(int targetFloor) {
   floorWarpOpen = false;
 
-  // 清理目前可能進行中的戰鬥、事件、視覺小說與音訊狀態
   resetBattle();
   clearScriptCustomAudio();
   finishVNBrightnessNow();
@@ -779,7 +725,6 @@ void warpToFloorForDebug(int targetFloor) {
   currentFloor = constrain(targetFloor, 0, totalFloors);
   generateFloorMap(currentFloor);
 
-  // 若玩家當前 HP 歸零則先補滿，避免傳送後處於瀕死狀態
   if (playerHP <= 0) playerHP = maxHP;
 
   gameState = 0;
@@ -811,7 +756,6 @@ void warpToStoryNodeForDebug(int targetFloor) {
   generateFloorMap(currentFloor);
   if (playerHP <= 0) playerHP = maxHP;
 
-  // 尋找該層地圖的 "STORY"（主線格）節點並直接踏入
   Node storyNode = null;
   for (Node n : nodes) {
     if ("STORY".equals(n.type)) {
@@ -857,7 +801,6 @@ void drawFloorWarpOverlay() {
   textSize(20);
   text("點選目標樓層可直接切換地圖；右側「關前」會直接傳送到該層主線格 (STORY)：", px + 45, py + 76);
 
-  // 左半部：直接傳送到第 0 ~ 5 層地圖
   fill(120, 210, 255);
   textSize(24);
   text("1. 傳送至指定樓層地圖", px + 45, py + 125);
@@ -881,7 +824,6 @@ void drawFloorWarpOverlay() {
     drawUTButton(floorLabels[f] + tag, px + 45, by, leftBtnW, btnH, accent);
   }
 
-  // 右半部：快速播放各層主線劇情（方便文本組／美術組驗收）
   float rightX = px + 655;
   float rightBtnW = pw - 700;
   fill(255, 190, 90);
@@ -900,9 +842,8 @@ void drawFloorWarpOverlay() {
 
   float bottomRowY = py + 170 + 6 * 78;
   drawUTButton("最終結局劇情 (story_ending)", rightX, bottomRowY, smallW, 64, color(255, 215, 80));
-  drawUTButton("直接看 THE END? 畫面", rightX + smallW + 18, bottomRowY, smallW, 64, color(210, 150, 255));
+  // drawUTButton("直接看 THE END? 畫面", rightX + smallW + 18, bottomRowY, smallW, 64, color(210, 150, 255));
 
-  // 底部關閉按鈕
   drawUTButton("關閉選單 (ESC)", px + pw - 260, py + ph - 88, 215, 62, color(160));
   popStyle();
 }
@@ -916,14 +857,12 @@ boolean handleFloorWarpMousePressed() {
   float pw = GAME_W - 440;
   float ph = 840;
 
-  // 關閉按鈕
   if (overBtn(px + pw - 260, py + ph - 88, 215, 62)) {
     floorWarpOpen = false;
     playSFX(SFX_CLICK);
     return true;
   }
 
-  // 左半部：傳送至第 0 ~ 5 層
   float leftBtnW = 560;
   float btnH = 74;
   float gapY = 18;
@@ -935,7 +874,6 @@ boolean handleFloorWarpMousePressed() {
     }
   }
 
-  // 右半部：直接播放主線劇情
   float rightX = px + 655;
   float rightBtnW = pw - 700;
   if (overBtn(rightX, py + 170, rightBtnW, 64)) {
@@ -963,12 +901,6 @@ boolean handleFloorWarpMousePressed() {
     playStoryForDebug("story_ending", false, true);
     return true;
   }
-  if (overBtn(rightX + smallW + 18, bottomRowY, smallW, 64)) {
-    floorWarpOpen = false;
-    playSFX(SFX_CLICK);
-    openTheEndScreen();
-    return true;
-  }
 
-  return true; // 點在面板空白處也吃掉點擊，避免誤觸底層地圖
+  return true;
 }
