@@ -27,6 +27,33 @@ String cheatInputBuffer = "";
 String statusLog = "歡迎來到《TrashOver》！";
 String playerName = "清潔勇者"; // 玩家自訂名稱（預設值）
 
+// ============================================
+// 世界地圖檢視功能（右下角設定按鈕左邊，按按鈕或 M 鍵開關）
+// 美術組預留：圖片放置於 data/map.png（缺失時自動顯示佔位提示）
+// ============================================
+PImage imgWorldMap = null;
+boolean worldMapChecked = false;
+boolean worldMapOpen = false;
+
+// 各樓層在 data/map.png 上的相對位置 {u, v} (0.0~1.0)
+// 對應：Ch.0 坎浦爾市 -> Ch.1 蘭貝爾堡 -> Ch.2 烏爾巴拉 -> Ch.3 魯米肯塔 -> Ch.4 蘇拉格勒
+// （第 5 層為 2010 現實宿舍，不在異世界地圖上，以特殊提示條顯示）
+final float[][] WORLD_MAP_POS = {
+  {0.265, 0.295}, // 0: 坎浦爾市 (Kampunur)
+  {0.265, 0.215}, // 1: 蘭貝爾堡 (特蘭撒王國北方)
+  {0.470, 0.530}, // 2: 烏爾巴拉 (Urbara)
+  {0.655, 0.085}, // 3: 魯米肯塔 (Lumikentta)
+  {0.365, 0.425}  // 4: 蘇拉格勒 (利雅烏波帝國北邊)
+};
+
+final String[] WORLD_MAP_LABELS = {
+  "第 0 層：坎浦爾市",
+  "第 1 層：蘭貝爾堡",
+  "第 2 層：烏爾巴拉",
+  "第 3 層：魯米肯塔",
+  "第 4 層：蘇拉格勒"
+};
+
 // 樓層系統（0 = 教學層，1~4 = 正式樓層，5 = 隱藏最終層）
 int currentFloor = 0;
 int totalFloors = 5;
@@ -188,9 +215,10 @@ void draw() {
   // 3. 頂部狀態列（封面、命名畫面與 THE END? 畫面不顯示頂部狀態列）
   if (gameState != STATE_MAIN_MENU && gameState != STATE_NAME_INPUT && gameState != STATE_THE_END) drawTopUI();
 
-  // 畫背包系統與音訊設定按鈕／面板
+  // 畫背包系統、音訊設定按鈕／面板與世界地圖按鈕／面板
   drawBackpackOverlay();
   drawAudioSettingsOverlay();
+  drawWorldMapOverlay();
 
   // DEV 樓層／劇情快速傳送面板（輸入 Zhong67 開啟）
   drawFloorWarpOverlay();
@@ -233,6 +261,7 @@ void mousePressed() {
   if (handleFloorWarpMousePressed()) return;
   if (gameState == STATE_MAIN_MENU) { handleMainMenuMousePressed(); return; }
   if (gameState == STATE_NAME_INPUT) { handleNameInputMousePressed(); return; }
+  if (handleWorldMapMousePressed()) return;
   if (handleAudioSettingsMousePressed()) return;
   if (handleBackpackMousePressed()) return;
   if (gameState == 0) {
@@ -254,7 +283,7 @@ void mousePressed() {
 
 void mouseDragged() {
   updateViewportTransform();
-  if (pauseMenuOpen || floorWarpOpen) return;
+  if (pauseMenuOpen || floorWarpOpen || worldMapOpen) return;
   if (gameState == STATE_MAIN_MENU) { handleMainMenuMouseDragged(); return; }
   if (handleAudioSettingsMouseDragged()) return;
   if (gameState == 0) {
@@ -264,7 +293,7 @@ void mouseDragged() {
 
 void mouseReleased() {
   updateViewportTransform();
-  if (pauseMenuOpen || floorWarpOpen) return;
+  if (pauseMenuOpen || floorWarpOpen || worldMapOpen) return;
   if (gameState == STATE_MAIN_MENU) { handleMainMenuMouseReleased(); return; }
   if (handleAudioSettingsMouseReleased()) return;
   if (gameState == 0) {
@@ -273,7 +302,7 @@ void mouseReleased() {
 }
 
 void mouseWheel(MouseEvent event) {
-  if (pauseMenuOpen || floorWarpOpen || backpackOpen) return;
+  if (pauseMenuOpen || floorWarpOpen || backpackOpen || worldMapOpen) return;
   if (gameState == 0) {
     handleMapMouseWheel(event.getCount());
   }
@@ -286,6 +315,11 @@ void keyPressed() {
   }
   if (key == ESC) {
     key = 0;
+    if (worldMapOpen) {
+      worldMapOpen = false;
+      playSFX(SFX_CLICK);
+      return;
+    }
     if (floorWarpOpen) {
       floorWarpOpen = false;
       playSFX(SFX_CLICK);
@@ -300,6 +334,10 @@ void keyPressed() {
   if (key == '[' && adjustBackgroundDim(-1)) return;
   if (key == ']' && adjustBackgroundDim(1)) return;
   handleBackpackKey();
+  if ((key == 'm' || key == 'M') && canOpenBackpack()) {
+    toggleWorldMap();
+    return;
+  }
 
   char c = Character.toLowerCase(key);
   if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
@@ -355,4 +393,220 @@ void activateDevCheat() {
   if (gameState == 1) {
     currentDialogue = "* 【系統後門已觸發】「★開發者之劍」已放入你的背包！\n* 打開 [ 背包物品 ] 使用它即可開啟無敵並秒殺敵人。";
   }
+}
+
+// ============================================
+// 世界地圖檢視介面（右下角設定按鈕左側）
+// ============================================
+float[] worldMapIconRect() {
+  // 背包在 GAME_W - 78，設定在 GAME_W - 154，世界地圖放在設定左邊 GAME_W - 230
+  return new float[]{GAME_W - 230, GAME_H - 78, 64, 64};
+}
+
+void toggleWorldMap() {
+  if (!worldMapChecked) {
+    imgWorldMap = loadImageSafe("map.png");
+    worldMapChecked = true;
+  }
+  worldMapOpen = !worldMapOpen;
+  if (worldMapOpen) {
+    backpackOpen = false;
+    audioSettingsOpen = false;
+  }
+  playSFX(SFX_CLICK);
+}
+
+void drawWorldMapOverlay() {
+  if (!canOpenBackpack()) {
+    worldMapOpen = false;
+    return;
+  }
+  drawWorldMapIcon();
+  if (worldMapOpen) drawWorldMapPanel();
+}
+
+void drawWorldMapIcon() {
+  float[] r = worldMapIconRect();
+  float x = r[0], y = r[1], s = r[2];
+  boolean hover = overBtn(x, y, s, s) || worldMapOpen;
+
+  pushStyle();
+  fill(hover ? color(60, 66, 84) : color(30, 33, 42));
+  stroke(hover ? color(255, 220, 100) : color(200));
+  strokeWeight(hover ? 3.5 : 2.5);
+  rect(x, y, s, s, 12);
+
+  // 簡易摺疊地圖圖示
+  stroke(hover ? color(255, 220, 100) : color(230));
+  strokeWeight(2.5);
+  fill(hover ? color(85, 95, 115) : color(45, 50, 62));
+  beginShape();
+  vertex(x + 14, y + 18);
+  vertex(x + 26, y + 14);
+  vertex(x + 38, y + 18);
+  vertex(x + 50, y + 14);
+  vertex(x + 50, y + 46);
+  vertex(x + 38, y + 50);
+  vertex(x + 26, y + 46);
+  vertex(x + 14, y + 50);
+  endShape(CLOSE);
+  line(x + 26, y + 14, x + 26, y + 46);
+  line(x + 38, y + 18, x + 38, y + 50);
+  popStyle();
+}
+
+void drawWorldMapPanel() {
+  pushStyle();
+  noStroke();
+  fill(0, 185);
+  rect(0, 0, GAME_W, GAME_H);
+
+  float maxW = GAME_W - 180;
+  float maxH = GAME_H - 180;
+  float cx = GAME_W / 2.0;
+  float cy = GAME_H / 2.0 - 10;
+
+  if (imgWorldMap != null && imgWorldMap.width > 0 && imgWorldMap.height > 0) {
+    float scale = min(maxW / (float)imgWorldMap.width, maxH / (float)imgWorldMap.height);
+    float drawW = imgWorldMap.width * scale;
+    float drawH = imgWorldMap.height * scale;
+    float mapLeft = cx - drawW / 2.0;
+    float mapTop  = cy - drawH / 2.0;
+
+    // 外框底板
+    fill(20, 22, 28);
+    stroke(255, 220, 110);
+    strokeWeight(4);
+    rectMode(CENTER);
+    rect(cx, cy, drawW + 16, drawH + 16, 12);
+    rectMode(CORNER);
+
+    // 繪製地圖圖片
+    imageMode(CENTER);
+    image(imgWorldMap, cx, cy, drawW, drawH);
+    imageMode(CORNER);
+
+    // --- 繪製已走過路線（虛線）與各層地標 ---
+    int maxShownFloor = min(currentFloor, WORLD_MAP_POS.length - 1);
+    for (int f = 0; f < maxShownFloor; f++) {
+      float x1 = mapLeft + WORLD_MAP_POS[f][0] * drawW;
+      float y1 = mapTop  + WORLD_MAP_POS[f][1] * drawH;
+      float x2 = mapLeft + WORLD_MAP_POS[f + 1][0] * drawW;
+      float y2 = mapTop  + WORLD_MAP_POS[f + 1][1] * drawH;
+      drawDashedMapLine(x1, y1, x2, y2, color(255, 110, 60, 210));
+    }
+
+    // 畫已探索的舊點
+    for (int f = 0; f < min(currentFloor, WORLD_MAP_POS.length); f++) {
+      float px = mapLeft + WORLD_MAP_POS[f][0] * drawW;
+      float py = mapTop  + WORLD_MAP_POS[f][1] * drawH;
+      fill(70, 70, 80, 220);
+      stroke(255);
+      strokeWeight(2.5);
+      ellipse(px, py, 16, 16);
+    }
+
+    // 畫目前所在位置（呼吸紅圈 + 標籤）
+    if (currentFloor >= 0 && currentFloor < WORLD_MAP_POS.length) {
+      float px = mapLeft + WORLD_MAP_POS[currentFloor][0] * drawW;
+      float py = mapTop  + WORLD_MAP_POS[currentFloor][1] * drawH;
+      float pulse = sin(frameCount * 0.12) * 6;
+
+      // 外擴呼吸光圈
+      noFill();
+      stroke(255, 70, 50, 170);
+      strokeWeight(3.5);
+      ellipse(px, py, 34 + pulse, 34 + pulse);
+
+      // 中心圖釘圓點
+      fill(235, 50, 40);
+      stroke(255);
+      strokeWeight(3);
+      ellipse(px, py, 18, 18);
+
+      // 地點標籤氣泡
+      String tag = "目前位置｜" + WORLD_MAP_LABELS[currentFloor];
+      textSize(19);
+      float tagW = textWidth(tag) + 28;
+      float tagH = 38;
+      float tagX = constrain(px - tagW / 2.0, mapLeft + 10, mapLeft + drawW - tagW - 10);
+      float tagY = (py - 56 > mapTop + 8) ? (py - 56) : (py + 22);
+
+      fill(20, 24, 34, 235);
+      stroke(255, 220, 100);
+      strokeWeight(2.5);
+      rect(tagX, tagY, tagW, tagH, 8);
+
+      fill(255, 230, 120);
+      noStroke();
+      textAlign(CENTER, CENTER);
+      text(tag, tagX + tagW / 2.0, tagY + tagH / 2.0 - 1);
+    } else {
+      // 第 5 層（2010 現實宿舍）：不在異世界地圖內，顯示提示條
+      String tag = "目前位置：第 5 層（2010 年的宿舍 — 異世界以外）";
+      textSize(22);
+      float tagW = textWidth(tag) + 40;
+      float tagH = 48;
+      fill(20, 24, 34, 235);
+      stroke(255, 110, 110);
+      strokeWeight(3);
+      rectMode(CENTER);
+      rect(cx, mapTop + 44, tagW, tagH, 10);
+      rectMode(CORNER);
+
+      fill(255, 190, 190);
+      noStroke();
+      textAlign(CENTER, CENTER);
+      text(tag, cx, mapTop + 43);
+    }
+  } else {
+    fill(24, 28, 36);
+    stroke(255, 220, 110);
+    strokeWeight(4);
+    rectMode(CENTER);
+    rect(cx, cy, 900, 520, 14);
+    rectMode(CORNER);
+
+    fill(255, 220, 110);
+    textAlign(CENTER, CENTER);
+    textSize(30);
+    text("找不到世界地圖圖片 (data/map.png)", cx, cy);
+  }
+
+  // 底部關閉按鈕
+  float btnW = 200;
+  float btnH = 56;
+  drawUTButton("關閉地圖 (ESC)", cx - btnW / 2.0, GAME_H - 84, btnW, btnH, color(160));
+  popStyle();
+}
+
+// 輔助函式：繪製地圖上的路線虛線
+void drawDashedMapLine(float x1, float y1, float x2, float y2, color c) {
+  float d = dist(x1, y1, x2, y2);
+  int steps = max(1, int(d / 16.0));
+  pushStyle();
+  stroke(c);
+  strokeWeight(4);
+  for (int i = 0; i < steps; i += 2) {
+    float t1 = (float)i / steps;
+    float t2 = min(1.0, (float)(i + 1) / steps);
+    line(lerp(x1, x2, t1), lerp(y1, y2, t1), lerp(x1, x2, t2), lerp(y1, y2, t2));
+  }
+  popStyle();
+}
+
+boolean handleWorldMapMousePressed() {
+  if (mouseButton != LEFT || !canOpenBackpack()) return false;
+
+  float[] r = worldMapIconRect();
+  if (overBtn(r[0], r[1], r[2], r[3])) {
+    toggleWorldMap();
+    return true;
+  }
+  if (!worldMapOpen) return false;
+
+  // 地圖開啟時，點擊任何地方（包含關閉按鈕或空白處）都關閉地圖並吃掉點擊
+  worldMapOpen = false;
+  playSFX(SFX_CLICK);
+  return true;
 }

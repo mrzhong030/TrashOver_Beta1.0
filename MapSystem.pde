@@ -1,6 +1,6 @@
 // ============================================
 // MapSystem.pde - 邊獄巴士鏡像迷宮風格：1080p 加長型橫向可滾動地圖
-// 支援：第 0 層教學單路線（START -> BATTLE）、滑鼠左鍵拖曳、滾輪捲動、鏡頭跟隨、右鍵畫線標註
+// 支援：第 0 層教學單路線（START -> BATTLE）、滑鼠左鍵拖曳、滾輪捲動、鏡頭跟隨、右鍵畫線標註（記憶體優化版）
 // ============================================
 
 float mapScrollX = 0;         // 目前地圖橫向捲動偏移量（負值代表地圖往左移）
@@ -12,10 +12,29 @@ float dragStartMouseX = 0;
 float dragStartScrollX = 0;
 float dragTotalDist = 0;
 
-// 地圖右鍵標註畫筆（殺戮尖塔風格，隨地圖捲動並於換層時清除）
+// 地圖右鍵標註畫筆（優化版：FloatList + 視野裁切 + 數量與點數上限，隨地圖捲動並於換層時清除）
+final int MAX_MAP_STROKES = 40;        // 最多保留 40 筆，超過自動刪除最舊的
+final int MAX_POINTS_PER_STROKE = 250; // 單筆最多 250 個點
+final float STROKE_MIN_DIST = 12.0;    // 採樣間距（原本 4 -> 12，大幅減少點數）
+
 class MapStroke {
-  ArrayList<PVector> pts = new ArrayList<PVector>();
+  FloatList xs = new FloatList();
+  FloatList ys = new FloatList();
+  float minX = Float.MAX_VALUE;
+  float maxX = -Float.MAX_VALUE;
+
+  void addPoint(float x, float y) {
+    xs.append(x);
+    ys.append(y);
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+  }
+
+  int size() {
+    return xs.size();
+  }
 }
+
 ArrayList<MapStroke> mapAnnotations = new ArrayList<MapStroke>();
 MapStroke currentAnnotation = null;
 boolean isDrawingAnnotation = false;
@@ -296,13 +315,17 @@ void drawMapAnnotations() {
   strokeJoin(ROUND);
 
   for (MapStroke s : mapAnnotations) {
-    if (s.pts.size() == 1) {
-      PVector p = s.pts.get(0);
-      point(p.x, p.y);
-    } else if (s.pts.size() > 1) {
+    int n = s.size();
+    if (n == 0) continue;
+    // 關鍵優化：整條筆劃都在畫面外就跳過不畫
+    if (!isMapSpanVisible(s.minX, s.maxX)) continue;
+
+    if (n == 1) {
+      point(s.xs.get(0), s.ys.get(0));
+    } else {
       beginShape();
-      for (PVector p : s.pts) {
-        vertex(p.x, p.y);
+      for (int i = 0; i < n; i++) {
+        vertex(s.xs.get(i), s.ys.get(i));
       }
       endShape();
     }
@@ -451,8 +474,13 @@ void handleMapMousePressed() {
     if (vMouseY < 80) return; // 避開頂部狀態列
     isDrawingAnnotation = true;
     currentAnnotation = new MapStroke();
-    currentAnnotation.pts.add(new PVector(vMouseX - mapScrollX, vMouseY));
+    currentAnnotation.addPoint(vMouseX - mapScrollX, vMouseY);
     mapAnnotations.add(currentAnnotation);
+
+    // 超過上限時移除最舊的一筆，防止記憶體無限成長
+    if (mapAnnotations.size() > MAX_MAP_STROKES) {
+      mapAnnotations.remove(0);
+    }
     return;
   }
 
@@ -467,11 +495,14 @@ void handleMapMousePressed() {
 // 地圖滑鼠拖曳：左鍵捲動鏡頭、右鍵延伸畫線
 void handleMapMouseDragged() {
   if (isDrawingAnnotation && mouseButton == RIGHT && currentAnnotation != null) {
+    if (currentAnnotation.size() >= MAX_POINTS_PER_STROKE) return;
     float wx = vMouseX - mapScrollX;
     float wy = constrain(vMouseY, 85, GAME_H - 10);
-    PVector last = currentAnnotation.pts.get(currentAnnotation.pts.size() - 1);
-    if (dist(wx, wy, last.x, last.y) >= 4) {
-      currentAnnotation.pts.add(new PVector(wx, wy));
+    int lastIdx = currentAnnotation.size() - 1;
+    float lx = currentAnnotation.xs.get(lastIdx);
+    float ly = currentAnnotation.ys.get(lastIdx);
+    if (dist(wx, wy, lx, ly) >= STROKE_MIN_DIST) {
+      currentAnnotation.addPoint(wx, wy);
     }
     return;
   }
