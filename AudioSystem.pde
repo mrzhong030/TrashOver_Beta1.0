@@ -4,8 +4,9 @@ import java.io.File;
 final int BGM_FADE_MS = 670;
 final int BGM_SKIP_SECONDS = 5;
 final String[] bgmFiles = {
-  "BGM_Map.wav", "Pixel_Combat_Loop.wav", "BGM_Story.wav", "BGM_Shop.wav", "BGM_Ending.wav"
+  "BGM_Map.wav", "Pixel_Combat_Loop.wav", "BGM_Story.wav", "BGM_Shop.wav", "BGM_Ending.wav", "BGM_ShopKeeper.wav"
 };
+final int SHOPKEEPER_BGM_INDEX = 5;
 final String[] sfxFiles = {
   "SFX_Attack.wav", "SFX_Skill.wav", "SFX_Hit.wav", "SFX_Buy.wav",
   "SFX_Refresh.wav", "SFX_Click.wav", "SFX_Error.wav", "SFX_Heal.wav", "SFX_Item.wav"
@@ -173,7 +174,10 @@ void scalePCM(byte[] source, int offset, byte[] output, int length, float volume
 }
 
 void initAudioSystem() {
-  for (int i = 0; i < bgmFiles.length; i++) bgmTracks[i] = loadAudioTrack(bgmFiles[i], BGM_SKIP_SECONDS);
+  for (int i = 0; i < bgmFiles.length; i++) {
+    int skip = (i == SHOPKEEPER_BGM_INDEX) ? 0 : BGM_SKIP_SECONDS;
+    bgmTracks[i] = loadAudioTrack(bgmFiles[i], skip);
+  }
   for (int i = 0; i < sfxFiles.length; i++) sfxTracks[i] = loadAudioTrack(sfxFiles[i], 0);
   registerMethod("dispose", new AudioCleanup());
   lastAudioUpdate = millis();
@@ -328,6 +332,10 @@ AudioTrack getSceneBGM() {
   }
   if (gameState == STATE_THE_END) {
     return bgmTracks[4]; // 播放 BGM_Ending.wav
+  }
+  // 戰鬥中遇到福利社神秘阿姨時，切換為專屬 Boss 音樂
+  if (gameState == 1 && (enemyName.contains("福利社") || enemyName.contains("神秘阿姨"))) {
+    return bgmTracks[SHOPKEEPER_BGM_INDEX];
   }
   int index = gameState == 5 ? 2 : ((gameState == STATE_MAIN_MENU || gameState == STATE_NAME_INPUT) ? MENU_BGM_INDEX : gameState);   // 封面與命名畫面播放 MENU_BGM_INDEX 指定的音樂
   return index >= 0 && index < bgmTracks.length ? bgmTracks[index] : null;
