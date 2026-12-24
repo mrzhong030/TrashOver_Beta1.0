@@ -537,7 +537,7 @@ void finishVisualNovel(String resultMsg) {
 
   if (vnGoToEnding) {
     vnGoToEnding = false;
-    openMainMenu(); // 播完最終劇情後進入「THE END?」通關畫面
+    openClearScreen(); // 播完最終劇情後：選擇無限模式或重新遊玩
   } else {
     gameState = 0; // 序章或一般樓層劇情結束後回到地圖
   }

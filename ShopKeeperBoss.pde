@@ -490,7 +490,7 @@ void startShopKeeperBattle() {
   shopStealWarning = "";
 
   enemyName = "【災厄級隱藏 BOSS】福利社神秘阿姨";
-  enemyMaxHP = 450 + currentFloor * 70;
+  enemyMaxHP = endlessHP(450 + currentFloor * 70);
   enemyHP = enemyMaxHP;
 
   saveBattleSnapshot();
@@ -945,6 +945,7 @@ void executeShopKeeperBossTurn() {
     spawnDamagePopup(pCenterX, stageY + 60, 0, color(255, 215, 0));
     moveText += "\n* （God Mode 已完整承受所有災厄特效與 Debuff，0 傷害）";
   } else {
+    totalDmg = applySkillDefense(totalDmg);
     playerHP = max(0, playerHP - totalDmg);
     spawnDamagePopup(pCenterX, stageY + 60, totalDmg, color(255, 65, 65));
     if (debtDmg > 0) moveText += "\n* 【滯納金】額外扣除了 " + debtDmg + " 點 HP！";

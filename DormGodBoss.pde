@@ -265,8 +265,8 @@ boolean tryTriggerDormGodPhase2() {
   dormGodPhase = 2;
   dormGodShieldActive = false;
   dormGodCharging = false;
-  enemyMaxHP = 280;
-  enemyHP = 280;
+  enemyMaxHP = endlessHP(280);   // 無限模式二階段也跟著成長
+  enemyHP = enemyMaxHP;
   battleWon = false;
 
   dormGodCutsceneActive = true;
@@ -625,6 +625,7 @@ void executeDormGodTurn() {
       spawnDamagePopup(pCX, stageY + 60, 0, color(255, 215, 0));
       spawnPlayerHurtFX(pCX, pCY, HIT_FX_DELAY);
     } else {
+      dmg = applySkillDefense(dmg);
       playerHP = max(0, playerHP - dmg);
       spawnDamagePopup(pCX, stageY + 60, dmg, dormGodPhase == 2 ? color(135, 240, 255) : color(255, 95, 95));
       spawnPlayerHurtFX(pCX, pCY, HIT_FX_DELAY);
@@ -809,7 +810,7 @@ boolean updateAndDrawDormGodCutscene() {
     dormGodCutsceneTimer = 0;
     triggerDormGodBanner("✦ 第二階段覺醒：神吞・宿舍真神 ✦", color(90, 240, 255));
     currentDialogue = "* 「You should Die!!!」\n"
-      + "* 空間被紫青色的裂隙撕開——【第二階段：神吞・宿舍真神】降臨！（HP 回復並強化至 280）";
+      + "* 空間被紫青色的裂隙撕開——【第二階段：神吞・宿舍真神】降臨！（HP 回復並強化至 " + enemyMaxHP + "）";
     battleState = BattleState.ENEMY_MSG;
   }
 
