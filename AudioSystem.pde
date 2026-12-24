@@ -4,9 +4,13 @@ import java.io.File;
 final int BGM_FADE_MS = 670;
 final int BGM_SKIP_SECONDS = 5;
 final String[] bgmFiles = {
-  "BGM_Map.wav", "Pixel_Combat_Loop.wav", "BGM_Story.wav", "BGM_Shop.wav", "BGM_Ending.wav", "BGM_ShopKeeper.wav"
+  "BGM_Map.wav", "Pixel_Combat_Loop.wav", "BGM_Story.wav", "BGM_Shop.wav",
+  "BGM_Ending.wav", "BGM_ShopKeeper.wav", "BGM_DormGod_P1.wav", "BGM_DormGod_P2.wav"
 };
 final int SHOPKEEPER_BGM_INDEX = 5;
+final int DORM_GOD_P1_BGM_INDEX = 6;
+final int DORM_GOD_P2_BGM_INDEX = 7;
+
 final String[] sfxFiles = {
   "SFX_Attack.wav", "SFX_Skill.wav", "SFX_Hit.wav", "SFX_Buy.wav",
   "SFX_Refresh.wav", "SFX_Click.wav", "SFX_Error.wav", "SFX_Heal.wav", "SFX_Item.wav"
@@ -175,7 +179,8 @@ void scalePCM(byte[] source, int offset, byte[] output, int length, float volume
 
 void initAudioSystem() {
   for (int i = 0; i < bgmFiles.length; i++) {
-    int skip = (i == SHOPKEEPER_BGM_INDEX) ? 0 : BGM_SKIP_SECONDS;
+    // 福利社阿姨與宿舍神人一、二階段皆不跳過前 5 秒
+    int skip = (i == SHOPKEEPER_BGM_INDEX || i == DORM_GOD_P1_BGM_INDEX || i == DORM_GOD_P2_BGM_INDEX) ? 0 : BGM_SKIP_SECONDS;
     bgmTracks[i] = loadAudioTrack(bgmFiles[i], skip);
   }
   for (int i = 0; i < sfxFiles.length; i++) sfxTracks[i] = loadAudioTrack(sfxFiles[i], 0);
@@ -337,8 +342,32 @@ AudioTrack getSceneBGM() {
   if (gameState == 1 && (enemyName.contains("福利社") || enemyName.contains("神秘阿姨"))) {
     return bgmTracks[SHOPKEEPER_BGM_INDEX];
   }
-  int index = gameState == 5 ? 2 : ((gameState == STATE_MAIN_MENU || gameState == STATE_NAME_INPUT) ? MENU_BGM_INDEX : gameState);   // 封面與命名畫面播放 MENU_BGM_INDEX 指定的音樂
+  // 戰鬥中遇到第 5 層最終 BOSS「傳說中的宿舍神人」
+  if (gameState == 1 && isDormGodBoss()) {
+    if (dormGodDeathCutsceneActive) {
+      return null; // 擊殺動畫期間停歌
+    }
+    if (dormGodPhase == 2 || dormGodCutsceneActive) {
+      return bgmTracks[DORM_GOD_P2_BGM_INDEX]; // 一進二階過場動畫就切換 P2 BGM
+    }
+    return bgmTracks[DORM_GOD_P1_BGM_INDEX]; // 一階段 P1 BGM
+  }
+  int index = gameState == 5 ? 2 : ((gameState == STATE_MAIN_MENU || gameState == STATE_NAME_INPUT) ? MENU_BGM_INDEX : gameState);
   return index >= 0 && index < bgmTracks.length ? bgmTracks[index] : null;
+}
+
+// 強制立即切換至指定 BGM 索引（給轉場動畫對拍用）
+void switchBGMInstant(int bgmIndex) {
+  if (bgmIndex < 0 || bgmIndex >= bgmTracks.length) return;
+  AudioTrack target = bgmTracks[bgmIndex];
+  if (target == null) return;
+  if (activeBGM != target) {
+    stopBGM();
+    activeBGM = target;
+    activeBGM.rewind();
+    currentFade = 1.0;
+    applyBGMVolume();
+  }
 }
 
 void syncBGMState() {

@@ -2,6 +2,7 @@
 // BattleSystem.pde - Undertale 風格回合制戰鬥系統
 // 含：待機律動、衝撞攻擊、粒子特效、數值平衡、CH0 嚴格逐步教學 + 能量獨立確認按鈕
 // 含：戰前快照與死亡後「重新戰鬥」、DEV 測試指令 Zhong89、福利社阿姨獨立災厄 BOSS 串接
+// 含：第 1~4 層關底 BOSS (FloorBosses.pde)、第 5 層最終 BOSS (DormGodBoss.pde) 與一般小怪/精英怪 (MobSkills.pde) 串接
 // God Mode：完整播放所有攻擊動畫與特效，鎖滿血量/能量，不扣血且不直接秒殺敵人
 // ============================================
 
@@ -506,6 +507,9 @@ void resetBattle() {
   hitFXList.clear();
 
   resetShopKeeperBossFX();
+  resetFloorBossState();
+  resetMobSkillState();
+  resetDormGodState();
 }
 
 // ============================================
@@ -926,6 +930,9 @@ void drawBattleUI() {
 
   drawCH0EnergyHighlightCircle();
   updateAndDrawShopKeeperBossFX();
+  updateAndDrawFloorBossFX();
+  updateAndDrawMobSkillFX();
+  updateAndDrawDormGodFX();
 
   if (animActor == 2) {
     drawPlayerSprite(basePlayerX + pOffsetX, stageY + pOffsetY, cardW, cardH);
@@ -1126,6 +1133,14 @@ void drawBattleUI() {
   if (isCH0TutorialActive() && ch0ModalOpen) {
     drawCH0CenterTutorialModal();
   }
+
+  if (updateAndDrawDormGodCutscene()) {
+    return;
+  }
+
+  if (updateAndDrawDormGodDeathCutscene()) {
+    return;
+  }
 }
 
 void drawPlayerSprite(float x, float y, float w, float h) {
@@ -1203,6 +1218,8 @@ void drawHPBar(float x, float y, float w, int val, int maxVal, color barColor, S
 }
 
 void handleBattleMousePressed() {
+  if (dormGodCutsceneActive || dormGodDeathCutsceneActive) return;
+
   if (isCH0TutorialActive() && ch0ModalOpen) {
     if (overBtn(ch0ConfirmBtnX, ch0ConfirmBtnY, ch0ConfirmBtnW, ch0ConfirmBtnH)) {
       confirmCH0TutorialModal();
@@ -1299,6 +1316,7 @@ void handleBattleMousePressed() {
         gain = gain / 2;
         auntieChillActive = false;
       }
+      if (isFloor1To3Boss()) gain = applyFloorBossEnergyGain(gain);
       int recovered = min(maxEnergy - playerEnergy, gain);
       playerEnergy += recovered;
       playerDefendTimer = DEFEND_ANIM_DURATION;
@@ -1306,6 +1324,7 @@ void handleBattleMousePressed() {
         ch0DidObserve = true;
       }
       currentDialogue = "* 你仔細觀察了「" + enemyName + "」（剩餘 HP " + enemyHP + "/" + enemyMaxHP + "）！\n* 專心調整呼吸，回復了 " + recovered + " 點能量！";
+      currentDialogue += checkDormGodPassiveViolation(4);
       battleState = BattleState.PLAYER_MSG;
     }
     return;
@@ -1387,11 +1406,15 @@ void executePlayerSkill(int skillIdx) {
   if (skillIdx == 0) {
     dmg = (int)random(14, 23) + playerAttackBuff;
     dmg = applyAuntieInflationShield(dmg);
+    if (isFloor1To3Boss()) dmg = applyFloorBossIncomingDmg(dmg);
+    if (isNormalOrEliteMob()) dmg = applyMobIncomingDmg(dmg);
+    if (isDormGodBoss()) dmg = applyDormGodIncomingDmg(dmg);
     int gain = 12;
     if (isShopStealBattle && auntieChillActive) {
       gain = gain / 2;
       auntieChillActive = false;
     }
+    if (isFloor1To3Boss()) gain = applyFloorBossEnergyGain(gain);
     int recovered = min(maxEnergy - playerEnergy, gain);
     playerEnergy += recovered;
     enemyHP = max(0, enemyHP - dmg);
@@ -1404,6 +1427,9 @@ void executePlayerSkill(int skillIdx) {
     playerEnergy = max(0, playerEnergy - VACUUM_ENERGY_COST);
     dmg = (int)random(48, 67) + playerAttackBuff;
     dmg = applyAuntieInflationShield(dmg);
+    if (isFloor1To3Boss()) dmg = applyFloorBossIncomingDmg(dmg);
+    if (isNormalOrEliteMob()) dmg = applyMobIncomingDmg(dmg);
+    if (isDormGodBoss()) dmg = applyDormGodIncomingDmg(dmg);
     enemyHP = max(0, enemyHP - dmg);
     if (isCH0TutorialActive()) {
       ch0DidSkillAttack = true;
@@ -1411,6 +1437,8 @@ void executePlayerSkill(int skillIdx) {
     currentDialogue = "* 你消耗 " + VACUUM_ENERGY_COST + " 點能量啟動「狂暴吸塵器」！\n* 對「" + enemyName + "」造成了 " + dmg + " 點強力爆發傷害！";
     spawnDamagePopup(baseEnemyX + cardW / 2, stageY + 60, dmg, color(255, 110, 60));
   }
+
+  currentDialogue += checkDormGodPassiveViolation(skillIdx == 0 ? 1 : 2);
 
   playSFX(skillIdx == 0 ? SFX_ATTACK : SFX_SKILL);
 
@@ -1422,6 +1450,12 @@ void executePlayerSkill(int skillIdx) {
   advanceAttackBuffTurn();
 
   if (enemyHP <= 0) {
+    if (tryTriggerDormGodPhase2()) {
+      return;
+    }
+    if (tryTriggerDormGodDeathCutscene()) {
+      return;
+    }
     battleWon = true;
     currentDialogue += "\n* 「" + enemyName + "」被徹底清理乾淨了！";
   }
@@ -1459,23 +1493,31 @@ void useItem(int itemIdx) {
     playerEnergy = maxEnergy;
     int overkill = enemyHP;
     enemyHP = 0;
-    battleWon = true;
     triggerAttackAnim(1);
     enemyShakeTimer = 24;
     spawnHitFX(baseEnemyX + cardW / 2, stageY + cardH / 2, color(255, 215, 0), 2, true, HIT_FX_DELAY);
     spawnDamagePopup(baseEnemyX + cardW / 2, stageY + 60, max(999, overkill), color(255, 215, 0));
     spawnBuffArrowEffects(playerCenterX, playerCenterY, cardW, cardH);
+    if (tryTriggerDormGodPhase2()) {
+      return;
+    }
+    if (tryTriggerDormGodDeathCutscene()) {
+      return;
+    }
+    battleWon = true;
     currentDialogue = "* 你拔出了「★開發者之劍」！\n* 一擊秒殺了「" + enemyName + "」！";
     battleState = BattleState.PLAYER_MSG;
     return;
   }
 
-  playerEnergy = min(maxEnergy, playerEnergy + 10);
+  int itemGain = 10;
+  if (isFloor1To3Boss()) itemGain = applyFloorBossEnergyGain(itemGain);
+  playerEnergy = min(maxEnergy, playerEnergy + itemGain);
 
   if (it.type.equals("heal")) {
     playerHP = min(maxHP, playerHP + it.value);
     playHealSFX(previousHP);
-    currentDialogue = "* 你使用了「" + it.name + "」！\n* 恢復了 " + it.value + " 點 HP（並回復 10 點能量）！";
+    currentDialogue = "* 你使用了「" + it.name + "」！\n* 恢復了 " + it.value + " 點 HP（並回復 " + itemGain + " 點能量）！";
     spawnHealPlusEffects(playerCenterX, playerCenterY, cardW, cardH, color(75, 235, 115));
   } else if (it.type.equals("energy")) {
     playerEnergy = min(maxEnergy, playerEnergy + it.value);
@@ -1483,13 +1525,26 @@ void useItem(int itemIdx) {
     spawnHealPlusEffects(playerCenterX, playerCenterY, cardW, cardH, color(80, 215, 255));
   } else if (it.type.equals("damage")) {
     int dmg = applyAuntieInflationShield(it.value + playerAttackBuff);
+    if (isFloor1To3Boss()) dmg = applyFloorBossIncomingDmg(dmg);
+    if (isNormalOrEliteMob()) dmg = applyMobIncomingDmg(dmg);
+    if (isDormGodBoss()) dmg = applyDormGodIncomingDmg(dmg);
     enemyHP = max(0, enemyHP - dmg);
     triggerAttackAnim(1);
     enemyShakeTimer = 18;
     spawnHitFX(baseEnemyX + cardW / 2, stageY + cardH / 2, color(150, 255, 120), 1, false, HIT_FX_DELAY);
     spawnDamagePopup(baseEnemyX + cardW / 2, stageY + 60, dmg, color(255, 120, 70));
-    currentDialogue = "* 你噴灑了「" + it.name + "」！\n* 對敵人造成 " + dmg + " 點傷害（並回復 10 點能量）！";
+    currentDialogue = "* 你噴灑了「" + it.name + "」！\n* 對敵人造成 " + dmg + " 點傷害（並回復 " + itemGain + " 點能量）！";
     if (enemyHP <= 0) {
+      if (tryTriggerDormGodPhase2()) {
+        it.quantity--;
+        if (it.quantity <= 0) playerInventory.remove(itemIdx);
+        return;
+      }
+      if (tryTriggerDormGodDeathCutscene()) {
+        it.quantity--;
+        if (it.quantity <= 0) playerInventory.remove(itemIdx);
+        return;
+      }
       battleWon = true;
       currentDialogue += "\n* 「" + enemyName + "」被徹底消滅了！";
     }
@@ -1497,10 +1552,12 @@ void useItem(int itemIdx) {
     playerAttackBuff += it.value;
     buffTurnsRemaining = 3;
     spawnBuffArrowEffects(playerCenterX, playerCenterY, cardW, cardH);
-    currentDialogue = "* 你喝下了「" + it.name + "」，並回復 10 點能量！"
+    currentDialogue = "* 你喝下了「" + it.name + "」，並回復 " + itemGain + " 點能量！"
       + "\n* 本次攻擊力 +" + it.value + "，累計攻擊加成 +" + playerAttackBuff
       + "，剩餘 " + buffTurnsRemaining + " 回合。";
   }
+
+  currentDialogue += checkDormGodPassiveViolation(3);
 
   if (!it.type.equals("buff_attack")) advanceAttackBuffTurn();
 
@@ -1518,6 +1575,21 @@ void useItem(int itemIdx) {
 void executeEnemyTurn() {
   if (isShopStealBattle) {
     executeShopKeeperBossTurn();
+    return;
+  }
+
+  if (isDormGodBoss()) {
+    executeDormGodTurn();
+    return;
+  }
+
+  if (isFloor1To3Boss()) {
+    executeFloorBossTurn();
+    return;
+  }
+
+  if (isNormalOrEliteMob()) {
+    executeMobSkillTurn();
     return;
   }
 
