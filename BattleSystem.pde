@@ -1119,6 +1119,10 @@ void drawBattleUI() {
     drawCH0CenterTutorialModal();
   }
 
+  if (updateAndDrawMirror()) {
+    return;
+  }
+
   if (updateAndDrawBossCutscene()) {
     return;
   }
@@ -1137,6 +1141,7 @@ void drawBattleUI() {
 }
 
 void drawPlayerSprite(float x, float y, float w, float h) {
+  if (sacrificeTimer > 0) return;   // 鏡中斬期間玩家衝到技能格前
   PImage playerImg = getPlayerAttackFrame();
   if (playerImg == null) playerImg = getPlayerDefendFrame();
   if (playerDefendTimer > 0) playerDefendTimer--;
@@ -1158,6 +1163,11 @@ void drawPlayerSprite(float x, float y, float w, float h) {
 }
 
 void drawEnemySprite(float x, float y, float w, float h) {
+  if (mirrorFight) {
+    boolean blink = enemyShakeTimer > 0 && (enemyShakeTimer / 2) % 2 == 0;
+    drawMirrorSprite(x + w / 2, y + h / 2, h, blink ? 150 : 255);
+    return;
+  }
   PImage enemyImg = getEnemyImage(enemyName);
   if (enemyImg != null) {
     drawSpriteOutlined(enemyImg, x, y, w, h, OUTLINE_ENEMY, outlineCacheEnemy);
@@ -1214,6 +1224,7 @@ void handleBattleMousePressed() {
   if (dormGodCutsceneActive || dormGodDeathCutsceneActive) return;
   if (auntieIntroActive || auntieDeathActive) return;
   if (bossIntroActive || bossDeathActive) return;
+  if (mirrorIntroActive || mirrorDeathActive || sacrificeTimer > 0) return;
 
   if (isCH0TutorialActive() && ch0ModalOpen) {
     if (overBtn(ch0ConfirmBtnX, ch0ConfirmBtnY, ch0ConfirmBtnW, ch0ConfirmBtnH)) {
@@ -1242,7 +1253,9 @@ void handleBattleMousePressed() {
   float boxH = 435;
 
   if (battleState == BattleState.PLAYER_MSG) {
-    if (battleWon && isShopStealBattle) {
+    if (battleWon && mirrorFight) {
+      startMirrorDeath();
+    } else if (battleWon && isShopStealBattle) {
       startAuntieDeath();   // 播完擊殺動畫才結算
     } else if (battleWon && isFloorBossNode()) {
       startBossDeath();
@@ -1285,6 +1298,7 @@ void handleBattleMousePressed() {
       }
       playSFX(SFX_CLICK);
       skillPage = 0;
+      sacrificeMode = false;
       if (isCH0TutorialActive()) {
         ch0TutStep = !ch0DidBasicAttack ? 1 : 6;
       }
@@ -1551,6 +1565,11 @@ void useItem(int itemIdx) {
 }
 
 void resolveEnemyAction() {
+  if (mirrorFight) {
+    mirrorEnemyTurn();
+    return;
+  }
+
   if (isShopStealBattle) {
     executeShopKeeperBossTurn();
     return;
@@ -1611,6 +1630,10 @@ void handleBossDefeat() {
   hasBattleSnapshot = false;
   unlockMonsterSkills(enemyName);
   money += passiveValue("GOLD");
+  if (mirrorFight) {
+    finishMirrorFight();
+    return;
+  }
   if (innerFightActive) {
     finishInnerFight();
     return;

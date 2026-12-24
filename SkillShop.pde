@@ -13,6 +13,7 @@ class MonsterSkill {
   String fx;          // 附加效果代號
   int val, turns;
   boolean owned = false;
+  boolean destroyed = false;   // 被鏡中斬永久摧毀
 
   MonsterSkill(int owner, boolean passive, String name, String desc, int hpCost, int price,
     int energy, int dmgMin, int dmgMax, String fx, int val, int turns) {
@@ -108,6 +109,9 @@ void initSkillList() {
   addPassive(9, "通膨護盾",     "每$10減傷3%（最多25%）",      25, 90, "INFLATION", 25);
   addPassive(9, "結帳回血",     "每場一次，HP≤50%回復25%",     25, 85, "CHECKOUT", 25);
 
+  // 鏡中的自己（不在商店販售，打贏直接習得）
+  addSkill(-1, "鏡中斬",        "斬碎自身一招，永久增傷",        0, 0, 30, 0, 0,     "SACRIFICE", 0, 0);
+
   addSkill(10, "聖刷洗禮",      "傷害115~130，清除負面狀態",   25, 85, 40, 115, 130, "CLEANSE", 0, 0);
   addSkill(10, "聖潔庇護",      "受傷-60%2回合，清除負面",     20, 70, 30, 0, 0,     "BLESS", 60, 2);
   addSkill(10, "宇宙大掃除",    "傷害300~340",                 40, 150, 95, 300, 340, "", 0, 0);
@@ -161,6 +165,7 @@ void resetSkillBattleState() {
   skillBlocked = 0;
   skillPage = 0;
   clearSkillFX();
+  resetMirrorBattle();
 }
 
 // 已買的被動技能 + 持有的飾品
@@ -176,7 +181,7 @@ int passiveValue(String fx) {
 // ---------- 傷害計算 ----------
 // 玩家對敵人的傷害：技能被動加成 + 原本各 Boss／小怪的減傷機制
 int modifyOutgoingDmg(int raw) {
-  float mult = 1.0 + (passiveValue("LAW") + passiveValue("ATK")) / 100.0;
+  float mult = 1.0 + (passiveValue("LAW") + passiveValue("ATK") + mirrorDmgBonus) / 100.0;
   if (playerHP <= maxHP * 0.3) mult += passiveValue("DESPERATE") / 100.0;
   int dmg = round(raw * mult);
   if (random(100) < passiveValue("CRIT")) dmg = round(dmg * 1.5);
@@ -230,6 +235,17 @@ boolean isMeleeSkill(MonsterSkill s) {
 }
 
 void executeMonsterSkill(MonsterSkill s) {
+  if (s.fx.equals("SACRIFICE") && playerEnergy >= s.energy && !sacrificeList().isEmpty()) {
+    sacrificeMode = true;   // 進入選擇要摧毀哪一招
+    skillPage = 0;
+    playSFX(SFX_CLICK);
+    return;
+  }
+  if (s.fx.equals("SACRIFICE") && sacrificeList().isEmpty()) {
+    currentDialogue = "* 沒有可以斬碎的技能了！";
+    battleState = BattleState.MENU;
+    return;
+  }
   if (playerEnergy < s.energy) {
     playSFX(SFX_ERROR);
     currentDialogue = "* 能量不足（需要 " + s.energy + " 點能量），無法施放「" + s.name + "」！";
@@ -383,6 +399,10 @@ float[] battleSkillRect(int slot) {
 }
 
 void drawBattleSkillButtons() {
+  if (sacrificeMode) {
+    drawSacrificeButtons();
+    return;
+  }
   ArrayList<MonsterSkill> extra = ownedActiveSkills();
   int total = 2 + extra.size();
   int maxPage = (total - 1) / SKILLS_PER_PAGE;
@@ -394,7 +414,8 @@ void drawBattleSkillButtons() {
     String label = (i < 2) ? playerSkills[i] + "\n" + skillDescs[i]
       : extra.get(i - 2).name + "（EN " + cost + "）\n" + extra.get(i - 2).desc;
     if (playerEnergy < cost) label += "【能量不足】";
-    boolean canUse = playerEnergy >= cost && isCH0SkillAllowed(i);
+    if (i == 1 && vacuumDestroyed) label = "狂暴吸塵器\n（已摧毀）";
+    boolean canUse = playerEnergy >= cost && isCH0SkillAllowed(i) && !(i == 1 && vacuumDestroyed);
     color accent = !canUse ? color(95) : (i < 2 ? color(255, 160, 40) : color(210, 130, 255));
     drawUTButton(label, r[0], r[1], r[2], r[3], accent);
 
@@ -414,6 +435,10 @@ void drawBattleSkillButtons() {
 }
 
 void handleBattleSkillClick() {
+  if (sacrificeMode) {
+    handleSacrificeClick();
+    return;
+  }
   ArrayList<MonsterSkill> extra = ownedActiveSkills();
   int total = 2 + extra.size();
   int maxPage = (total - 1) / SKILLS_PER_PAGE;
@@ -425,6 +450,8 @@ void handleBattleSkillClick() {
     if (!overBtn(r[0], r[1], r[2], r[3])) continue;
     if (!isCH0SkillAllowed(i)) {
       triggerCH0LockWarning(i == 0 ? "請點右側【狂暴吸塵器】！" : "請依照箭頭指示選擇招式！");
+    } else if (i == 1 && vacuumDestroyed) {
+      playSFX(SFX_ERROR);
     } else if (i < 2) {
       executePlayerSkill(i);
     } else {
@@ -457,7 +484,7 @@ void drawSkillShopIcon() {
 
 boolean canBuySkill(MonsterSkill s) {
   // 買完至少要剩 1 HP；無敵模式不扣 HP
-  return !s.owned && money >= s.price && (godMode || playerHP > s.hpCost);
+  return !s.owned && !s.destroyed && money >= s.price && (godMode || playerHP > s.hpCost);
 }
 
 void drawSkillShopPanel() {
@@ -525,7 +552,7 @@ void drawSkillShopPanel() {
       textSize(24);
       text("HP " + s.hpCost + "  ＋  $" + s.price, 1490, y + 69);
 
-      String btn = s.owned ? "已習得" : canBuySkill(s) ? "購買" : (money < s.price ? "金錢不足" : "HP 不足");
+      String btn = s.destroyed ? "已摧毀" : s.owned ? "已習得" : canBuySkill(s) ? "購買" : (money < s.price ? "金錢不足" : "HP 不足");
       drawUTButton(btn, 1520, y + 34, 220, 70, canBuySkill(s) ? color(90, 235, 130) : color(110));
       row++;
     }
@@ -578,7 +605,7 @@ boolean handleSkillShopMousePressed() {
   int row = 0;
   for (MonsterSkill s : monsterSkills) {
     if (s.owner != skillShopTab) continue;
-    if (overBtn(1520, 200 + row * 150 + 34, 220, 70) && !s.owned) {
+    if (overBtn(1520, 200 + row * 150 + 34, 220, 70) && !s.owned && !s.destroyed) {
       if (canBuySkill(s)) {
         money -= s.price;
         if (!godMode) playerHP -= s.hpCost;

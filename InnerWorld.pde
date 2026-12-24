@@ -40,10 +40,11 @@ final String[][] RELICS = {
   {"大掃除宣言", "LAW", "15", "3", "傷害 +15%，受傷 -15%", "今天一定掃完。"}
 };
 
-final String[] ROOM_NAMES = {"空房", "賭局", "酒攤", "打架", "判定", "寶箱", "祭壇", "黑市", "謎題", "泉水", "陷阱", "指南針"};
-final String[] ROOM_MARKS = {"·", "賭", "酒", "戰", "骰", "寶", "祭", "商", "謎", "泉", "危", "羅"};
+final String[] ROOM_NAMES = {"空房", "賭局", "酒攤", "打架", "判定", "寶箱", "祭壇", "黑市", "謎題", "泉水", "陷阱", "指南針", "鏡子"};
+final String[] ROOM_MARKS = {"·", "賭", "酒", "戰", "骰", "寶", "祭", "商", "謎", "泉", "危", "羅", "鏡"};
 final int R_EMPTY = 0, R_GAMBLE = 1, R_DRINK = 2, R_FIGHT = 3, R_CHECK = 4, R_CHEST = 5,
-  R_ALTAR = 6, R_MARKET = 7, R_RIDDLE = 8, R_SPRING = 9, R_TRAP = 10, R_COMPASS = 11;
+  R_ALTAR = 6, R_MARKET = 7, R_RIDDLE = 8, R_SPRING = 9, R_TRAP = 10, R_COMPASS = 11, R_MIRROR = 12;
+boolean iwRevealAll = false;   // QQmouse 點亮
 
 // {題目, 選項A, 選項B, 選項C, 正解索引}
 final String[][] RIDDLES = {
@@ -74,8 +75,16 @@ Node innerReturnNode = null;
 PImage[] relicImages = new PImage[RELICS.length];
 boolean[] relicImageTried = new boolean[RELICS.length];
 
+int iwMirrorCell() {
+  return IW_COLS * (IW_ROWS / 2) + IW_COLS - 1;
+}
+
 void resetInnerWorld() {
   iwReady = false;
+  iwRevealAll = false;
+  mirrorFight = false;
+  mirrorDmgBonus = 0;
+  vacuumDestroyed = false;
   relicOwned = new boolean[RELICS.length];
   relicBagOpen = false;
   innerFightActive = false;
@@ -100,6 +109,8 @@ void generateInnerWorld() {
   iwType[start] = R_EMPTY;
   iwVisited[start] = true;
   iwDone[start] = true;
+  iwType[iwMirrorCell()] = R_MIRROR;   // 最深處固定是鏡子
+  iwRevealAll = false;
   iwLast = start;
   iwReady = true;
 }
@@ -199,6 +210,7 @@ String[] iwOptions() {
   case R_MARKET: return new String[]{"花 $70 買飾品", "離開"};
   case R_RIDDLE: return new String[]{RIDDLES[iwRiddle][1], RIDDLES[iwRiddle][2], RIDDLES[iwRiddle][3]};
   case R_SPRING: return new String[]{"休息一下"};
+  case R_MIRROR: return new String[]{"挑戰自己", "離開"};
   default: return new String[]{"看看"};
   }
 }
@@ -215,6 +227,7 @@ String iwDescription() {
   case R_MARKET: return "蒙面同學攤開了一塊布。";
   case R_RIDDLE: return RIDDLES[iwRiddle][0];
   case R_SPRING: return "一台飲水機，水居然是乾淨的。";
+  case R_MIRROR: return "鏡子裡的你沒有跟著你動。\n（強敵。打贏可獲得它的技能）";
   case R_TRAP: return "腳下黏黏的……";
   case R_COMPASS: return "地上有個指針亂轉的羅盤。";
   default: return "空蕩蕩的房間，角落好像有零錢。";
@@ -300,6 +313,10 @@ void iwChoose(int k) {
     if (k == int(RIDDLES[iwRiddle][4])) iwFinish("答對了！\n" + giveRelic());
     else iwFinish("答錯了，房間把你趕了出來。");
     break;
+  case R_MIRROR:
+    if (k == 1) { iwCell = -1; return; }
+    startMirrorFight();
+    break;
   case R_SPRING:
     playerHP = min(maxHP, playerHP + maxHP * 4 / 10);
     playSFX(SFX_HEAL);
@@ -351,7 +368,7 @@ float[] iwCellRect(int i) {
 }
 
 color iwRoomColor(int t) {
-  int[] c = {#8D93B8, #FF6B8B, #FFB347, #FF5A4E, #B48CFF, #FFD94A, #E0507A, #5AD1C0, #6FB6FF, #6EE08A, #C8E04A, #F0F0FF};
+  int[] c = {#8D93B8, #FF6B8B, #FFB347, #FF5A4E, #B48CFF, #FFD94A, #E0507A, #5AD1C0, #6FB6FF, #6EE08A, #C8E04A, #F0F0FF, #D78CFF};
   return c[t];
 }
 
@@ -450,6 +467,12 @@ void drawRoomIcon(int t, float x, float y, float s, color c) {
     noStroke();
     quad(0, -18, 6, 0, 0, 18, -6, 0);
     break;
+  case R_MIRROR:   // 裂開的鏡子
+    ellipse(0, 0, 34, 48);
+    line(-6, -22, 4, -5);
+    line(4, -5, -7, 6);
+    line(-7, 6, 2, 22);
+    break;
   default:         // 空房
     fill(c);
     noStroke();
@@ -488,8 +511,8 @@ void drawInnerWorld() {
   for (int i = 0; i < iwType.length; i++) {
     float[] r = iwCellRect(i);
     float cx = r[0] + r[2] / 2, cy = r[1] + r[3] / 2;
-    if (!iwVisited[i] && !iwNextToVisited(i)) continue;   // 霧另外畫
-    boolean canGo = !iwVisited[i] && iwSteps > 0;
+    if (!iwRevealAll && !iwVisited[i] && !iwNextToVisited(i)) continue;   // 霧另外畫
+    boolean canGo = (!iwVisited[i] && iwSteps > 0 && iwNextToVisited(i)) || (iwRevealAll && i == iwMirrorCell() && !iwDone[i]);
     boolean open = canGo || (iwVisited[i] && !iwDone[i]);
     boolean hover = open && iwCell < 0 && !relicBagOpen && overBtn(r[0], r[1], r[2], r[3]);
     color c = iwRoomColor(iwType[i]);
@@ -518,7 +541,7 @@ void drawInnerWorld() {
   // 迷霧：柔邊雲團互相重疊、緩慢飄動
   imageMode(CENTER);
   for (int i = 0; i < iwType.length; i++) {
-    if (iwVisited[i] || iwNextToVisited(i)) continue;
+    if (iwRevealAll || iwVisited[i] || iwNextToVisited(i)) continue;
     float[] r = iwCellRect(i);
     float dx = sin(frameCount * 0.012 + i * 1.7) * 14, dy = cos(frameCount * 0.009 + i * 2.3) * 9;
     pushMatrix();
@@ -528,6 +551,8 @@ void drawInnerWorld() {
     image(iwCloud, 35, 25, 175, 150);
     popMatrix();
   }
+
+  // （已移除霧中兩點紅眼）
 
   // 玩家所在位置：最近一次開啟的格子
   float[] pr = iwCellRect(iwLast);
@@ -689,6 +714,7 @@ void handleInnerWorldMousePressed() {
     if (!overBtn(r[0], r[1], r[2], r[3])) continue;
     boolean fresh = !iwVisited[i] && iwSteps > 0 && iwNextToVisited(i);
     if (fresh) { iwSteps--; iwVisited[i] = true; }
+    if (iwRevealAll && i == iwMirrorCell()) iwVisited[i] = true;   // QQmouse 直接挑戰
     if (fresh || (iwVisited[i] && !iwDone[i])) {
       iwCell = i;
       iwLast = i;
