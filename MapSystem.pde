@@ -114,6 +114,7 @@ void generateFloorMap(int floor) {
   // 每層必定有一格裡世界，放在岔路上，可以選擇不走
   placeInnerNode(exploreNodes);
   innerFightActive = false;
+  mirrorFight = false;
 
   // 3. 最後 3 欄：STORY -> SHOP（若阿姨未被擊敗）-> BOSS 嚴格等距排列
   Node storyNode = new Node(nodeId++, startX + colIndex * colSpacing, centerY, "STORY");

@@ -390,38 +390,215 @@ ID: story_3
 ---
 
 ID: story_4_start
-標題: 第四章：便當盒堆砌的四樓寢室區
+標題: 第四章：蘇拉格勒的怪光
 | 音樂 | BGM_Story.wav | 開始 | 80% | 是 |
-對話: 主角（你） | 終於來到最頂層的第四層……這裡簡直是外食族的遺跡。 | bg_vn_dorm_hall.png | vn_player_normal.png | | L
-選項: 展開最終層探索 | 朝著最後的污染源邁進！ | 0 | 0 | 0
+對話: 旁白 | 打敗被遺忘的冷氣濾網後 | l_debris.png | vn_player_normal.png | xiangdao.png | N
+對話: 旁白 | 灰黑色的雪漸漸停了，過了一會兒，重新落下的雪是白色的 | l_debris.png | vn_player_normal.png | xiangdao.png | N
+對話: 主角 | 雪...變乾淨了 | l_debris.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 這才是永眠的雪國原本的樣子 | l_debris.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | 希望不要再有意料外的怪物了... | l_debris.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 哈哈，年輕人果然還是太年輕了 | l_debris.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | 你明明看起來才大我沒幾歲! | l_debris.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 好啦，今天先找個旅店休息吧 | l_debris.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | 贊成...我的腿已經不是我的了... | l_debris.png | vn_player_normal.png | xiangdao.png | L
+對話: 旁白 | 隔天早晨，旅店 | l_cabin.png | vn_player_normal.png | xiangdao.png | N
+對話: 主角 | 睡得真飽~ | l_cabin.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 醒啦?對了，你說要請我吃的那頓飯呢? | l_cabin.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | 呃...我錢包有點空，先欠著好不好? | l_cabin.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 行，我會記得的 | l_cabin.png | vn_player_normal.png | xiangdao.png | R
+對話: 旁白 | 通訊器響起 | l_cabin.png | vn_player_normal.png | xiangdao.png | N
+對話: 雷根德 | 總部的指令...只有一句話：討伐阿特克里特 | l_cabin.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | 就這樣?沒說他在哪嗎? | l_cabin.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 從來沒有人走到這麼遠，總部也不知道 | l_cabin.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | 要是有手機能查地圖就好了... | l_cabin.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 手機?那種小小的、按鍵按起來喀喀響的東西，能查地圖? | l_cabin.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | (按鍵?那也太古早了吧...等等，他怎麼會知道手機?) | l_cabin.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | ...奇怪，我剛剛說了什麼? | l_cabin.png | vn_player_normal.png | xiangdao.png | R
+對話: 雷根德 | 算了，先去附近的利雅烏波帝國打聽吧。那是個崇尚武力的國家，小心點 | l_cabin.png | vn_player_normal.png | xiangdao.png | R
+對話: 旁白 | 利雅烏波帝國，酒館內 | s_bar.png | vn_player_normal.png | xiangdao.png | N
+對話: 主角 | 請問你知道阿特克里特的事嗎? | s_bar.png | vn_player_normal.png | xiangdao.png | L
+對話: 旁白 | 整間酒館瞬間安靜下來 | s_bar.png | vn_player_normal.png | xiangdao.png | N
+對話: 酒館老闆 | 小聲點!在這裡提那個名字會惹麻煩的! | s_bar.png | vn_player_normal.png | s_bar_boss.png | R
+對話: 雷根德 | (拿出反抗軍的證件)我們已經打倒他的天王了 | s_bar.png | vn_player_normal.png | xiangdao.png | R
+對話: 酒館老闆 | ...兩大天王都倒了? | s_bar.png | vn_player_normal.png | s_bar_boss.png | R
+對話: 主角 | 三個 | s_bar.png | vn_player_normal.png | s_bar_boss.png | L
+對話: 酒館老闆 | 兩大天王有三個? | s_bar.png | vn_player_normal.png | s_bar_boss.png | R
+對話: 主角 | (對吧!不是只有我覺得奇怪吧!) | s_bar.png | vn_player_normal.png | s_bar_boss.png | L
+對話: 酒館老闆 | ...看來你們跟之前那些人不一樣 | s_bar.png | vn_player_normal.png | s_bar_boss.png | R
+對話: 酒館老闆 | 北邊有座城叫蘇拉格勒，最近，夜裡總會發出奇怪的光 | s_bar.png | vn_player_normal.png | s_bar_boss.png | R
+對話: 酒館老闆 | 帝國派了三批士兵過去勘查，一個都沒回來。我兒子也是... | s_bar.png | vn_player_normal.png | s_bar_boss.png | R
+對話: 主角 | ... | s_bar.png | vn_player_normal.png | s_bar_boss.png | L
+對話: 酒館老闆 | 他出發前說，回來要喝我藏了十年的那瓶酒 | s_bar.png | vn_player_normal.png | s_bar_boss.png | R
+對話: 旁白 | 老闆看了一眼架子最上層，那瓶酒擦得一塵不染 | s_bar.png | vn_player_normal.png | s_bar_boss.png | N
+對話: 主角 | 那瓶酒請再幫他留一下。我們會去把他找回來 | s_bar.png | vn_player_normal.png | s_bar_boss.png | L
+對話: 酒館老闆 | ...哼，口氣倒是不小。活著回來，酒錢算我的 | s_bar.png | vn_player_normal.png | s_bar_boss.png | R
+對話: 旁白 | 前往蘇拉格勒的路上 | s_road_to_town.png | vn_player_normal.png | xiangdao.png | N
+對話: 雷根德 | 探測器的反應越來越強了，方向應該沒錯 | s_road_to_town.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | 雷根德，你有沒有聽過...台師大? | s_road_to_town.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 台師大?...好奇怪，明明沒聽過，卻覺得很熟悉 | s_road_to_town.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | 那和平東路呢? | s_road_to_town.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 嗚...頭好痛... | s_road_to_town.png | vn_player_normal.png | xiangdao.png | R
+對話: 雷根德 | 我看到一條很長的走廊...兩邊都是房間...桌上堆滿了書 | s_road_to_town.png | vn_player_normal.png | xiangdao.png | R
+對話: 雷根德 | 然後「砰」的一聲，就什麼都沒有了 | s_road_to_town.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | (走廊、房間...是宿舍嗎?) | s_road_to_town.png | vn_player_normal.png | xiangdao.png | L
+對話: 主角 | ...其實我騙了你。我不是日出鎮的人，我來自另一個世界 | s_road_to_town.png | vn_player_normal.png | xiangdao.png | L
+對話: 主角 | 而你剛剛看到的，很可能就是那裡 | s_road_to_town.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | ...難怪你每次提到家鄉都那麼緊張 | s_road_to_town.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | 你相信我說的話? | s_road_to_town.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 要是第一天就聽到這種話，我大概會直接把你送去醫護班 | s_road_to_town.png | vn_player_normal.png | xiangdao.png | R
+對話: 雷根德 | 但一起經歷了那麼多，我覺得你不是會說謊的人 | s_road_to_town.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | 你對我的評價還真高阿，害羞捏~ | s_road_to_town.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 太肉麻了，我好想吐... | s_road_to_town.png | vn_player_normal.png | xiangdao.png | R
+對話: 雷根德 | 走吧，先趕路 | s_road_to_town.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | (說起來，多米托利‧雷根德...這名字好像在哪裡聽過...) | s_road_to_town.png | vn_player_normal.png | xiangdao.png | L
+選項: 展開最終層探索 | 深入利雅烏波帝國，朝著蘇拉格勒邁進！ | 0 | 0 | 0
 ---
 
 ID: story_4
-標題: 第四章幕間：書桌山的盡頭
+標題: 第四章幕間：不完整之人與書桌
 | 音樂 | BGM_Story.wav | 開始 | 80% | 是 |
-對話: 主角（你） | 只要解決掉這層的守關者，整棟宿舍應該就能恢復平靜了吧……？ | bg_vn_dorm_hall.png | vn_player_normal.png | | L
-選項: 全力以赴！ | 握緊武器，踏入第 4 層 Boss 房！ | 0 | 0 | 0
+對話: 旁白 | 城裡沒有風，也沒有蟲鳴，只有垃圾山深處透出的怪光 | s_town_street.png | vn_player_normal.png | xiangdao.png | N
+對話: 主角 | 探測器怎麼不動了? | s_town_street.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 因為能量超標了，就連我都能感受到這令人厭惡的能量 | s_town_street.png | vn_player_normal.png | xiangdao.png | R
+對話: 旁白 | 街道兩旁站滿了穿著帝國盔甲的人，眼神空洞，一動也不動 | s_town_street.png | vn_player_normal.png | missing_soldier.png | N
+對話: 主角 | 是那些失蹤的士兵! | s_town_street.png | vn_player_normal.png | missing_soldier.png | L
+對話: 雷根德 | 阿特克里特把他們變成了下屬...打倒他，他們應該就會醒來 | s_town_street.png | vn_player_normal.png | xiangdao.png | R
+對話: 旁白 | 兩人走到光的源頭，那裡只有一張堆滿便當盒的書桌 | s_town_street.png | vn_player_normal.png | boss_floor4.png | N
+對話: 主角 | 就這個?一張書桌? | s_town_street.png | vn_player_normal.png | boss_floor4.png | L
+對話: 雷根德 | ...奇怪，我好像看過這張桌子 | s_town_street.png | vn_player_normal.png | xiangdao.png | R
+對話: ??? | 終於來了 | s_town_street.png | vn_player_normal.png | boss_floor4.png | R
+對話: 旁白 | 便當盒一個接一個打開，桌腳動了起來 | s_town_street.png | vn_player_normal.png | boss_floor4.png | N
+對話: ??? | 我等你很久了...「不完整之人」 | s_town_street.png | vn_player_normal.png | boss_floor4.png | R
+對話: 雷根德 | 你是誰? | s_town_street.png | vn_player_normal.png | xiangdao.png | R
+對話: ??? | 你們找了我這麼久，見到了卻認不出來嗎? | s_town_street.png | vn_player_normal.png | boss_floor4.png | R
+對話: 主角 | 難道...你就是阿特克里特?! | s_town_street.png | vn_player_normal.png | boss_floor4.png | L
+對話: 阿特克里特 | 沒錯! | s_town_street.png | vn_player_normal.png | boss_floor4.png | R
+對話: 主角 | 最終 BOSS 是一張書桌?! | s_town_street.png | vn_player_normal.png | boss_floor4.png | L
+對話: 雷根德 | 區區書桌竟然能做到這種程度，總覺得疑點重重阿 | s_town_street.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | 總之先打倒他，就能知道真相了吧! | s_town_street.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 哈，這句話應該是我來說才對! | s_town_street.png | vn_player_normal.png | xiangdao.png | R
+對話: 雷根德 | 走吧，搭檔! | s_town_street.png | vn_player_normal.png | xiangdao.png | R
+選項: 迎戰阿特克里特！ | 與搭檔並肩作戰，揭開一切的真相！ | 0 | 0 | 0
 ---
 
 ID: story_5_start
-標題: 終章：異空間・傳說中的頂樓加蓋
+標題: 終章：十六年前的宿舍走廊
 | 音樂 | BGM_Story.wav | 開始 | 80% | 是 |
-對話: 旁白 | 本以為一切已經結束，天花板的暗門卻轟然打開，一股難以言喻的氣場席捲而來！ | bg_vn_dorm_hall.png | | | N
-對話: 主角（你） | 什麼？！居然還有第五層……這就是一切污染的源頭嗎！ | bg_vn_dorm_hall.png | vn_player_normal.png | | L
-選項: 決戰到底！ | 踏入未知的領域，準備迎戰最終真相！ | 0 | 20 | 0
+對話: 旁白 | 強光散去 | bg_map.png | vn_player_normal.png |  | N | 1.8 | 0
+對話: 主角 | 總算是回來了... | bg_map.png | vn_player_normal.png |  | L | 1.0 | 1.2
+對話: 主角 | 不過這裡是宿舍外面? | bg_map.png | vn_player_normal.png |  | L
+對話: 旁白 | 戰鬥後的疲勞感襲來 | bg_map.png | vn_player_normal.png |  | N
+對話: 主角 | 呃阿...還是先回宿舍躺一下吧... | bg_map.png | vn_player_normal.png |  | L
+對話: 路人A | 天啊，我小考考超爛，藍瘦香菇 | bg_map.png | vn_player_normal.png | 2010student_a.png | R
+對話: 路人B | 傻眼貓咪，你不是讀很久嗎? | bg_map.png | vn_player_normal.png | 2010student_b.png | R
+對話: 路人A | 對阿，但老師出太難了，有事嗎? | bg_map.png | vn_player_normal.png | 2010student_a.png | R
+對話: 主角 | 2026年還有人在說這些?考古大師? | bg_map.png | vn_player_normal.png | 2010student_a.png | L
+對話: 旁白 | 一股惡臭飄了過來 | bg_map.png | vn_player_normal.png |  | N
+對話: 主角 | 啥鬼?這裡怎麼這麼臭? | bg_map.png | vn_player_normal.png |  | L
+對話: 主角 | 而且這股氣息...跟異世界的怪物好像... | bg_map.png | vn_player_normal.png |  | L
+對話: 路人C | 塊陶啊!宿舍神人又開始發瘋了! | bg_map.png | vn_player_normal.png | 2010student_c.png | R
+對話: 主角 | !! | bg_map.png | vn_player_normal.png |  | L
+對話: 主角 | 可惡，這裡也有嗎? | bg_map.png | vn_player_normal.png |  | L
+對話: 主角 | 總而言之，先找出源頭吧 | bg_map.png | vn_player_normal.png |  | L
+對話: 旁白 | 到了宿舍走廊 | bg_map.png | vn_player_normal.png |  | N
+對話: 主角 | 看來是在走廊深處，但這能量也太強了吧?不用探測器都能感受的到 | bg_map.png | vn_player_normal.png |  | L
+對話: 雷根德 | OOO? | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | 雷根德?你怎麼在這裡? | bg_map.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 在你離開沒多久，那扇門突然失控，也把我傳送過來 | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 雷根德 | 但回來之後，我的記憶... | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 旁白 | 走廊深處傳來猖狂的笑聲 | bg_map.png | vn_player_normal.png | xiangdao.png | N
+對話: 主角 | 還是先把那東西解決再說吧 | bg_map.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 是阿，趕緊過去吧 | bg_map.png | vn_player_normal.png | xiangdao.png | R
+選項: 追尋惡臭源頭 | 踏入 2010 年的宿舍走廊，面對真正的源頭！ | 0 | 20 | 0
 ---
 
 ID: story_5
-標題: 終章幕間：宿舍神人降臨前夕
+標題: 終章幕間：宿舍傳說的另一半
 | 音樂 | BGM_Story.wav | 開始 | 80% | 是 |
-對話: 主角（你） | 前方就是傳說中的宿舍神人了，把所有道具和能量都準備好吧！ | bg_vn_dorm_hall.png | vn_player_normal.png | | L
-選項: 挑戰最終 BOSS！ | 迎戰傳說中的宿舍神人！ | 0 | 0 | 0
+對話: 旁白 | 走廊盡頭，有個人踩在垃圾堆上，拿著馬桶刷揮來揮去 | bg_map.png | vn_player_normal.png | boss_floor5.png | N
+對話: 神人 | 哈哈哈!再多一點!再亂一點! | bg_map.png | vn_player_normal.png | boss_floor5.png | R
+對話: 主角 | 馬桶刷...大量製造垃圾... | bg_map.png | vn_player_normal.png | boss_floor5.png | L
+對話: 主角 | (這不就是室友說的那個學長嗎!) | bg_map.png | vn_player_normal.png | boss_floor5.png | L
+對話: 神人 | 喔?有客人啊 | bg_map.png | vn_player_normal.png | boss_floor5.png | R
+對話: 旁白 | 他拉下帽子，露出一張跟雷根德一模一樣的臉 | bg_map.png | vn_player_normal.png | boss_floor5.png | N
+對話: 雷根德 | 你是...我? | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 神人 | 沒錯!不過，我是壞的那一半! | bg_map.png | vn_player_normal.png | boss_floor5.png | R
+對話: 主角 | 多米托利‧雷根德...Dormitory...Legend... | bg_map.png | vn_player_normal.png | boss_floor5.png | L
+對話: 主角 | 宿舍傳說!那個傳說中的學長，就是你! | bg_map.png | vn_player_normal.png | boss_floor5.png | L
+對話: 雷根德 | 沒錯，被傳送回來的時候我的記憶恢復了 | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 雷根德 | 那天早上我趕著去上課，下床的時候腳一滑，撞到了頭 | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | (怎麼跟我一樣啊!) | bg_map.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 醒來的時候，我已經在異世界了 | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 神人 | 而我，留在這裡 | bg_map.png | vn_player_normal.png | boss_floor5.png | R
+對話: 雷根德 | 難怪我會失去記憶...因為被傳送的只是一部份的我 | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 神人 | 你一走，就再也沒人管我了! | bg_map.png | vn_player_normal.png | boss_floor5.png | R
+對話: 神人 | 把回收箱塞到爆、排水孔堵到發霉、冷氣濾網從來不洗，全都是我做的! | bg_map.png | vn_player_normal.png | boss_floor5.png | R
+對話: 主角 | 你為什麼要做這種事?! | bg_map.png | vn_player_normal.png | boss_floor5.png | L
+對話: 神人 | 為什麼?哪有為什麼，當然是因為好玩啊! | bg_map.png | vn_player_normal.png | boss_floor5.png | R
+對話: 神人 | 看大家捏著鼻子尖叫，多開心!接下來，我要讓整個世界都變成垃圾場! | bg_map.png | vn_player_normal.png | boss_floor5.png | R
+對話: 主角 | 雷根德，你還好嗎? | bg_map.png | vn_player_normal.png | boss_floor5.png | L
+對話: 雷根德 | 嗯。這是我自己的事，本來應該由我一個人解決 | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 雷根德 | 不過...可以再陪我打一場嗎? | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | 廢話，我們是搭檔啊! | bg_map.png | vn_player_normal.png | xiangdao.png | L
+選項: 挑戰宿舍神人！ | 與雷根德並肩作戰，阻止世界變成垃圾場！ | 0 | 0 | 0
 ---
 
 ID: story_ending
-標題: 尾聲：重見天日的潔淨宿舍
+標題: 尾聲：再見，學長
 | 音樂 | BGM_Story.wav | 開始 | 80% | 是 |
-對話: 旁白 | 隨著最後一團混亂垃圾被徹底清理，整棟宿舍終於恢復了久違的潔淨與安靜。 | bg_vn_dorm_hall.png | | | N
-對話: 主角（你） | 呼……總算全部打掃乾淨了，今天終於可以安心睡個好覺了！ | bg_vn_dorm_hall.png | vn_player_normal.png | | L
-選項: 結束淨化作戰 | 恭喜通關！宿舍恢復了和平！ | 0 | 0 | 0
+對話: 旁白 | 馬桶刷掉在地上，神人倒在垃圾堆裡 | bg_map.png | vn_player_normal.png | boss_floor5.png | N
+對話: 神人 | 可惡...我還沒丟夠啊...! | bg_map.png | vn_player_normal.png | boss_floor5.png | R
+對話: 雷根德 | 到此為止了! | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 神人 | 你以為這樣就贏了嗎?我可是你的一部分，你甩不掉我的! | bg_map.png | vn_player_normal.png | boss_floor5.png | R
+對話: 雷根德 | 我知道。所以這次，我會好好看著你 | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 神人 | 等、等等!你要幹嘛?!放開我啊啊啊! | bg_map.png | vn_player_normal.png | boss_floor5.png | R
+對話: 旁白 | 雷根德一把抓住神人，把他拉回了自己的身體裡 | bg_map.png | vn_player_normal.png | xiangdao.png | N
+對話: 旁白 | 走廊的垃圾化成點點光芒，往走廊盡頭飄去 | bg_map.png | vn_player_normal.png | xiangdao.png | N
+對話: 主角 | 結束了...我們贏了! | bg_map.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 是啊，搭檔 | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 旁白 | 光芒聚在一起，變成一道光 | bg_map.png | vn_player_normal.png | xiangdao.png | N | 1.3 | 0.8
+對話: 主角 | 你看!光的另一邊是我的寢室! | bg_map.png | vn_player_normal.png | xiangdao.png | L
+對話: 主角 | 快走吧，雷根德，我們一起回去! | bg_map.png | vn_player_normal.png | xiangdao.png | L
+對話: 旁白 | 你跑了幾步，才發現他沒有跟上來 | bg_map.png | vn_player_normal.png | xiangdao.png | N
+對話: 主角 | ...雷根德? | bg_map.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 我全都想起來了。我的床位、我的書桌，還有那堂遲到的課 | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 雷根德 | 這裡，就是我的宿舍啊 | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | 可是...不是說好一起回去的嗎! | bg_map.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 我已經到家了啊。只是比你早了十六年 | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | ... | bg_map.png | vn_player_normal.png | xiangdao.png | L
+對話: 旁白 | 光開始一點一點縮小 | bg_map.png | vn_player_normal.png | xiangdao.png | N | 1.0 | 0.8
+對話: 雷根德 | 看來垃圾的能量快用完了 | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 雷根德 | 快去吧，再不走又要遲到了呢 | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | ... | bg_map.png | vn_player_normal.png | xiangdao.png | L
+對話: 主角 | 希望我離開了之後,你可別把我忘了 | bg_map.png | vn_player_normal.png | xiangdao.png | L
+對話: 雷根德 | 放心，你還欠我一頓飯呢 | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 雷根德 | 再見了，搭檔 | bg_map.png | vn_player_normal.png | xiangdao.png | R
+對話: 主角 | ...再見，學長 | bg_map.png | vn_player_normal.png | xiangdao.png | L
+對話: 旁白 | 你轉過身，跑進了光裡 | bg_map.png | vn_player_normal.png | xiangdao.png | N | 2.0 | 0.8
+對話: 旁白 | 某天早晨…… | dorm_bed.png |  |  | N | 0.0 | 0
+對話: 室友A | 欸欸你知道嗎?這棟宿舍有一個流傳已久的傳聞 | dorm_bed.png |  |  | N
+對話: 室友B | 是什麼呀?說來聽聽 | dorm_bed.png |  |  | N
+對話: 室友A | 幾年前阿有一位學長 | dorm_bed.png |  |  | N
+對話: 室友A | 品學兼優的他突然開始大量製造垃圾 | dorm_bed.png |  |  | N
+對話: 室友A | 最嚴重時甚至還一個人拿著馬桶刷衝來衝去 | dorm_bed.png |  |  | N
+對話: 室友A | 但沒過多久又變正常了...... | dorm_bed.png |  |  | N
+對話: 室友B | 蛤真的假的? | dorm_bed.png |  |  | N
+對話: 室友B | 這真的不是偽人嗎? | dorm_bed.png |  |  | N
+| 音樂 | BGM_Ending.wav | 開始 | 80% | 是 |
+對話: 主角 | (睡眼惺忪睜開眼) 嗯...現在幾點了? | dorm_bed.png | vn_player_normal.png |  | L | 1.0 | 1.5
+對話: 主角 | 完了，七點五十八分了，完了，上課來不及了 | dorm_bed.png | vn_player_normal.png |  | L
+對話: 主角 | 欸阿你們都不用上課嗎? 趕快走啊! | dorm_bed.png | vn_player_normal.png |  | L
+對話: 室友A | 老哥你睡暈了嗎?今天可是星期六呢! | dorm_bed.png | vn_player_normal.png | roommate_a.png | R
+對話: 室友B | 對阿,好不容易可以休息一下,你還想著上課? | dorm_bed.png | vn_player_normal.png | roommate_b.png | R
+對話: 主角 | 嚇死我了.... | dorm_bed.png | vn_player_normal.png | roommate_b.png | L
+對話: 主角 | 對了,難得這麼早起,要不要一起去吃個早餐阿? | dorm_bed.png | vn_player_normal.png | roommate_b.png | L
+對話: 室友A | 好啊,吃門口那家早餐店嗎? | dorm_bed.png | vn_player_normal.png | roommate_a.png | R
+對話: 室友B | 行阿,上次一起吃那家還是上次演習呢 | dorm_bed.png | vn_player_normal.png | roommate_b.png | R
+對話: 主角 | 路上跟你們說個好玩的 | bg_vn_dorm_hall.png | vn_player_normal.png | roommate_a.png | L
+對話: 室友A | 什麼事情啊?這麼神秘 | bg_vn_dorm_hall.png | vn_player_normal.png | roommate_a.png | R
+對話: 主角 | 我啊,昨天晚上感覺做了一個很長的夢 | bg_vn_dorm_hall.png | vn_player_normal.png | roommate_a.png | L
+對話: 主角 | 我夢到...... | bg_vn_dorm_hall.png | vn_player_normal.png | roommate_a.png | L
+對話: 旁白 | 宿舍神人篇----完結 | bg_vn_dorm_hall.png |  |  | N | 0.0 | 1.0
+對話: 旁白 | 未完待續... | bg_vn_dorm_hall.png |  |  | N
+選項: 結束旅程 | 恭喜通關！那場漫長的夢悄悄落下帷幕…… | 0 | 0 | 0
 ---

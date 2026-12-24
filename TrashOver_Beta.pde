@@ -361,7 +361,7 @@ void keyPressed() {
   if (key == ']' && adjustBackgroundDim(1)) return;
   if (relicBagOpen) return;
   if (!skillShopOpen) handleBackpackKey();
-  if ((key == 'm' || key == 'M') && canOpenBackpack() && !skillShopOpen) {
+  if ((key == 'm' || key == 'M') && canOpenBackpack() && !skillShopOpen && !cheatInputBuffer.endsWith("qq")) {
     toggleWorldMap();
     return;
   }
@@ -373,7 +373,10 @@ void keyPressed() {
       cheatInputBuffer = cheatInputBuffer.substring(cheatInputBuffer.length() - 16);
     }
 
-    if (cheatInputBuffer.endsWith("tth")) {
+    if (cheatInputBuffer.endsWith("qqmouse")) {
+      cheatInputBuffer = "";
+      activateMirrorCheat();
+    } else if (cheatInputBuffer.endsWith("tth")) {
       cheatInputBuffer = "";
       activateSkillCheat();
     } else if (cheatInputBuffer.endsWith("xciskk")) {
