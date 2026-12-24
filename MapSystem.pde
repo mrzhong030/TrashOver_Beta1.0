@@ -1,6 +1,7 @@
 // ============================================
 // MapSystem.pde - 邊獄巴士鏡像迷宮風格：1080p 加長型橫向可滾動地圖
 // 支援：第 0 層教學單路線（START -> BATTLE）、滑鼠左鍵拖曳、滾輪捲動、鏡頭跟隨、右鍵畫線標註（記憶體優化版）
+// 支援：擊敗福利社阿姨後，後續樓層不再出現 SHOP 格
 // ============================================
 
 float mapScrollX = 0;         // 目前地圖橫向捲動偏移量（負值代表地圖往左移）
@@ -15,7 +16,7 @@ float dragTotalDist = 0;
 // 地圖右鍵標註畫筆（優化版：FloatList + 視野裁切 + 數量與點數上限，隨地圖捲動並於換層時清除）
 final int MAX_MAP_STROKES = 40;        // 最多保留 40 筆，超過自動刪除最舊的
 final int MAX_POINTS_PER_STROKE = 250; // 單筆最多 250 個點
-final float STROKE_MIN_DIST = 12.0;    // 採樣間距（原本 4 -> 12，大幅減少點數）
+final float STROKE_MIN_DIST = 12.0;    // 採樣間距
 
 class MapStroke {
   FloatList xs = new FloatList();
@@ -47,15 +48,12 @@ void clearMapAnnotations() {
 
 void generateFloorMap(int floor) {
   nodes.clear();
-  clearMapAnnotations(); // 每到新的一層自動刷掉舊標註
+  clearMapAnnotations();
 
   float startX = 220;
-  float colSpacing = 245; // 1080p 欄間距
-  float centerY = 550;    // 1080p 垂直置中（扣除頂部 80px 狀態列）
+  float colSpacing = 245;
+  float centerY = 550;
 
-  // ============================================
-  // 特例：第 0 層（教學層）只有「起點 ---> 普通戰鬥」
-  // ============================================
   if (floor == 0) {
     Node startNode = new Node(0, 620, centerY, "START");
     Node battleNode = new Node(1, 1120, centerY, "BATTLE");
@@ -72,21 +70,16 @@ void generateFloorMap(int floor) {
     return;
   }
 
-  // ============================================
-  // 正式樓層（第 1 ~ 5 層）：拉長探索區 + STORY -> SHOP -> BOSS
-  // ============================================
   int exploreCols = randInt(5, 6);
   int colIndex = 0;
   int nodeId = 0;
 
-  // 1. 第 0 欄：START
   ArrayList<Node> prevCol = new ArrayList<Node>();
   Node startNode = new Node(nodeId++, startX + colIndex * colSpacing, centerY, "START");
   prevCol.add(startNode);
   nodes.add(startNode);
   colIndex++;
 
-  // 2. 探索區：奇數欄 2~3 個節點（分岔）、偶數欄 1~2 個節點（匯聚或平行）
   ArrayList<Node> exploreNodes = new ArrayList<Node>();
   for (int e = 1; e <= exploreCols; e++) {
     ArrayList<Node> currCol = new ArrayList<Node>();
@@ -116,10 +109,9 @@ void generateFloorMap(int floor) {
     colIndex++;
   }
 
-  // 機會格至少 1 個、不設上限但不會全場都是 EVENT；菁英格至少 1 個
   balanceExploreNodes(exploreNodes, 1, 1);
 
-  // 3. 最後 3 欄：STORY -> SHOP -> BOSS 嚴格等距排列
+  // 3. 最後 3 欄：STORY -> SHOP（若阿姨未被擊敗）-> BOSS 嚴格等距排列
   Node storyNode = new Node(nodeId++, startX + colIndex * colSpacing, centerY, "STORY");
   nodes.add(storyNode);
   for (Node n : prevCol) {
@@ -127,28 +119,29 @@ void generateFloorMap(int floor) {
   }
   colIndex++;
 
-  Node shopNode = new Node(nodeId++, startX + colIndex * colSpacing, centerY, "SHOP");
-  nodes.add(shopNode);
-  storyNode.next.add(shopNode);
-  colIndex++;
+  Node prevBeforeBoss = storyNode;
+  if (!shopKeeperDefeated) {
+    Node shopNode = new Node(nodeId++, startX + colIndex * colSpacing, centerY, "SHOP");
+    nodes.add(shopNode);
+    storyNode.next.add(shopNode);
+    prevBeforeBoss = shopNode;
+    colIndex++;
+  }
 
   Node bossNode = new Node(nodeId++, startX + colIndex * colSpacing, centerY, "BOSS");
   nodes.add(bossNode);
-  shopNode.next.add(bossNode);
+  prevBeforeBoss.next.add(bossNode);
 
-  // 計算地圖總寬度與最大可捲動範圍
   float totalMapWidth = bossNode.x + 260;
   maxMapScrollX = max(100, totalMapWidth - GAME_W);
 
   currentNode = startNode;
   currentNode.visited = true;
 
-  // 重置鏡頭到起點
   mapScrollX = 0;
   targetMapScrollX = 0;
 }
 
-// 權重抽樣：普通戰鬥 48%、機會事件 38%、菁英怪 14%（EVENT 略低於 BATTLE）
 String rollWeightedExploreType() {
   float r = random(100);
   if (r < 48) return "BATTLE";
@@ -156,7 +149,6 @@ String rollWeightedExploreType() {
   return "ELITE";
 }
 
-// 控制每層探索區的機會格（EVENT）至少 minEvents 個、菁英格（ELITE）至少 minElites 個，且不全部都是 EVENT
 void balanceExploreNodes(ArrayList<Node> candidates, int minEvents, int minElites) {
   if (candidates == null || candidates.isEmpty()) return;
 
@@ -200,7 +192,6 @@ void balanceExploreNodes(ArrayList<Node> candidates, int minEvents, int minElite
   }
 }
 
-// 嚴格不交叉連線演算法（支援 1~3 節點分岔與匯聚）
 void connectColumnsClean(ArrayList<Node> fromCol, ArrayList<Node> toCol) {
   int nFrom = fromCol.size();
   int nTo = toCol.size();
@@ -244,7 +235,6 @@ int randInt(int min, int max) {
   return (int) random(min, max + 1);
 }
 
-// 讓鏡頭平滑聚焦到指定節點（置於畫面左側約 420px 處，方便看前方路線）
 void focusCameraOnNode(Node n) {
   if (n == null || maxMapScrollX <= 0) return;
   targetMapScrollX = -constrain(n.x - 420, 0, maxMapScrollX);
@@ -258,24 +248,20 @@ void drawMap() {
     maxMapScrollX = 0;
   }
 
-  // 非拖曳狀態下，平滑追蹤目標鏡頭位置
   if (!isDraggingMap) {
     mapScrollX = lerp(mapScrollX, targetMapScrollX, 0.14);
   }
 
-  // 地圖背景：固定在畫面上，不隨地圖左右捲動（缺圖時為原本的淺灰白底）
-  drawSceneBackground(getMapBackground(), color(245, 245, 248), BG_DIM_MAP);   // 依樓層所在地區換圖（見 AssetManager 的 FLOOR_BG_FILES）
+  drawSceneBackground(getMapBackground(), color(245, 245, 248), BG_DIM_MAP);
 
   pushMatrix();
   translate(mapScrollX, 0);
 
-  // 0. 最底層：右鍵路線標註（柔和螢光綠，不刺眼）
   drawMapAnnotations();
 
-  // 1. 畫連線
   for (Node n : nodes) {
     for (Node target : n.next) {
-      if (!isMapSpanVisible(n.x, target.x)) continue; // 整條連線都在畫面外就不畫
+      if (!isMapSpanVisible(n.x, target.x)) continue;
       if (n == currentNode) {
         stroke(255, 140, 0);
         strokeWeight(5);
@@ -287,21 +273,18 @@ void drawMap() {
     }
   }
 
-  // 2. 再畫節點與圖示
   for (Node n : nodes) {
-    if (!isMapSpanVisible(n.x, n.x)) continue; // 畫面外的節點不畫
+    if (!isMapSpanVisible(n.x, n.x)) continue;
     boolean canMove = currentNode.next.contains(n);
     n.display(n == currentNode, canMove);
   }
 
-  // 3. 繪製玩家位置標記
   if (currentNode != null) {
     drawPlayerMarker(currentNode.x, currentNode.y - 16);
   }
 
   popMatrix();
 
-  // 4. 繪製底部進度捲軸條與操作提示（固定在螢幕下方，不隨地圖移動）
   drawMapScrollbar();
 }
 
@@ -309,7 +292,7 @@ void drawMapAnnotations() {
   if (mapAnnotations.isEmpty()) return;
   pushStyle();
   noFill();
-  stroke(75, 195, 115, 210); // 柔和螢光綠（不刺眼）
+  stroke(75, 195, 115, 210);
   strokeWeight(6);
   strokeCap(ROUND);
   strokeJoin(ROUND);
@@ -317,7 +300,6 @@ void drawMapAnnotations() {
   for (MapStroke s : mapAnnotations) {
     int n = s.size();
     if (n == 0) continue;
-    // 關鍵優化：整條筆劃都在畫面外就跳過不畫
     if (!isMapSpanVisible(s.minX, s.maxX)) continue;
 
     if (n == 1) {
@@ -341,12 +323,10 @@ void drawMapScrollbar() {
   float barX = GAME_W / 2 - barW / 2;
   float barY = GAME_H - 32;
 
-  // 捲軸底槽
   noStroke();
   fill(210, 214, 222);
   rect(barX, barY, barW, barH, 6);
 
-  // 捲軸滑塊
   float progress = constrain(-mapScrollX / maxMapScrollX, 0, 1);
   float thumbW = max(70, barW * (GAME_W / (GAME_W + maxMapScrollX)));
   float thumbX = barX + progress * (barW - thumbW);
@@ -354,7 +334,6 @@ void drawMapScrollbar() {
   fill(110, 120, 138);
   rect(thumbX, barY, thumbW, barH, 6);
 
-  // 操作提示文字：淺色字加深色陰影，在亮或暗的背景上都看得清楚
   String mapHint = "← 左鍵拖曳或滾輪捲動地圖 ｜ 右鍵自由畫線標註 →";
   textAlign(CENTER, BOTTOM);
   textSize(18);
@@ -364,7 +343,6 @@ void drawMapScrollbar() {
   text(mapHint, GAME_W / 2, barY - 8);
 }
 
-// 地圖上 x1~x2 這段（地圖座標）在捲動後是否有任何部分出現在畫面上（左右各留 150px 緩衝）
 boolean isMapSpanVisible(float x1, float x2) {
   float left = min(x1, x2) + mapScrollX;
   float right = max(x1, x2) + mapScrollX;
@@ -392,7 +370,6 @@ void enterNode(Node n) {
   n.visited = true;
   focusCameraOnNode(n);
 
-  // 每前進一個新節點，自然回復 15 點能量
   int stepRecover = 0;
   playerEnergy = min(maxEnergy, playerEnergy + stepRecover);
 
@@ -435,7 +412,6 @@ void enterNode(Node n) {
   } else if (n.type.equals("STORY")) {
     JSONObject story = getMainStory("story_" + currentFloor);
     startVisualNovel(story, false);
-    // 劇情節點作為關前大補給：永久提升最大 HP +25，並回滿 HP 與能量
     int previousHP = playerHP;
     maxHP += 25;
     playerHP = maxHP;
@@ -468,16 +444,14 @@ int getBossATK(int floor) {
   return 12 + floor * 4;
 }
 
-// 地圖滑鼠按下：左鍵拖曳地圖、右鍵開始標註畫線
 void handleMapMousePressed() {
   if (mouseButton == RIGHT) {
-    if (vMouseY < 80) return; // 避開頂部狀態列
+    if (vMouseY < 80) return;
     isDrawingAnnotation = true;
     currentAnnotation = new MapStroke();
     currentAnnotation.addPoint(vMouseX - mapScrollX, vMouseY);
     mapAnnotations.add(currentAnnotation);
 
-    // 超過上限時移除最舊的一筆，防止記憶體無限成長
     if (mapAnnotations.size() > MAX_MAP_STROKES) {
       mapAnnotations.remove(0);
     }
@@ -492,7 +466,6 @@ void handleMapMousePressed() {
   }
 }
 
-// 地圖滑鼠拖曳：左鍵捲動鏡頭、右鍵延伸畫線
 void handleMapMouseDragged() {
   if (isDrawingAnnotation && mouseButton == RIGHT && currentAnnotation != null) {
     if (currentAnnotation.size() >= MAX_POINTS_PER_STROKE) return;
@@ -514,7 +487,6 @@ void handleMapMouseDragged() {
   targetMapScrollX = mapScrollX;
 }
 
-// 地圖滑鼠放開：結束畫線或判定左鍵點擊節點
 void handleMapMouseReleased() {
   if (isDrawingAnnotation && mouseButton == RIGHT) {
     isDrawingAnnotation = false;
@@ -537,20 +509,15 @@ void handleMapMouseReleased() {
   }
 }
 
-// 滑鼠滾輪橫向捲動地圖
 void handleMapMouseWheel(float count) {
   if (backpackOpen || maxMapScrollX <= 0) return;
   targetMapScrollX = constrain(targetMapScrollX - count * 90, -maxMapScrollX, 0);
 }
 
-// 節點類別
-// 地圖圖示的白色外框：每張圖示只在第一次用到時做一次「加好外框的圖」並存起來
-// （外框的做法和戰鬥立繪相同，見 AssetManager 的 makeOutlinedImage；粗細是 OUTLINE_PX）
-final boolean MAP_ICON_OUTLINE = true;        // false = 圖示不加外框
+final boolean MAP_ICON_OUTLINE = true;
 final color MAP_ICON_OUTLINE_COLOR = #FFFFFF;
 HashMap<PImage, PImage> mapIconOutlineCache = new HashMap<PImage, PImage>();
 
-// 以目前座標原點為中心畫一個 size×size 的圖示（外框畫在外圍，圖示本身大小不變）
 void drawMapIconOutlined(PImage icon, float size) {
   if (!MAP_ICON_OUTLINE) { drawImageCachedCenter(icon, 0, 0, size, size); return; }
   PImage outlined = mapIconOutlineCache.get(icon);
@@ -563,10 +530,9 @@ void drawMapIconOutlined(PImage icon, float size) {
   drawImageCachedCenter(outlined, 0, 0, w, h);
 }
 
-// 地圖節點的圓形底色（下一步可以走的節點和目前所在的節點不套用，維持原本的橘色、綠色）
-final int MAP_NODE_BACK_GRAY = 0;              // 0 = 黑色，255 = 白色；圖示本身偏暗時可以改成 255 變成淡白色底
-final int MAP_NODE_BACK_ALPHA = 135;           // 還沒走過的節點：底色濃度，0 = 透明，255 = 不透明
-final int MAP_NODE_BACK_ALPHA_VISITED = 175;   // 已經走過的節點
+final int MAP_NODE_BACK_GRAY = 0;
+final int MAP_NODE_BACK_ALPHA = 135;
+final int MAP_NODE_BACK_ALPHA_VISITED = 175;
 
 class Node {
   int id;
@@ -597,8 +563,6 @@ class Node {
       fill(255, 250, 230);
       ellipse(0, 0, 88 + sin(frameCount * 0.1) * 5, 88 + sin(frameCount * 0.1) * 5);
     } else {
-      // 其他節點（還不能走到的、已經走過的）：淡黑色圓形打底，讓圖示在風景背景上看得清楚
-      // 走過的節點更暗一點並加灰白色外圈，方便分辨
       stroke(255, visited ? 200 : 90);
       strokeWeight(visited ? 3 : 2);
       fill(MAP_NODE_BACK_GRAY, visited ? MAP_NODE_BACK_ALPHA_VISITED : MAP_NODE_BACK_ALPHA);
@@ -607,7 +571,7 @@ class Node {
 
     PImage iconImg = getIconByType(type);
     if (iconImg != null) {
-      drawMapIconOutlined(iconImg, 72);   // 圖示加白色外框，深色的圖示在黑底上也看得清楚
+      drawMapIconOutlined(iconImg, 72);
     } else {
       textAlign(CENTER, CENTER);
       if (type.equals("START")) {
@@ -656,7 +620,6 @@ class Node {
   }
 }
 
-// 美術佔位符：張開來的書（主線劇情 STORY）
 void drawOpenBookIcon() {
   pushMatrix();
   scale(1.15);
@@ -696,7 +659,6 @@ void drawOpenBookIcon() {
   popMatrix();
 }
 
-// 美術佔位符：購物車（商店 SHOP）
 void drawShoppingCartIcon() {
   pushMatrix();
   scale(1.15);

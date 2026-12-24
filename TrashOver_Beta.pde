@@ -370,6 +370,11 @@ void keyTyped() {
 }
 
 void activateDevCheat() {
+  // 輸入 xciskk 當下立即獲得無敵並補滿 HP / 能量，不對敵人造成傷害
+  godMode = true;
+  playerHP = maxHP;
+  playerEnergy = maxEnergy;
+
   boolean hasSword = false;
   for (Item it : playerInventory) {
     if (it.id.equals("item_dev_sword")) {
@@ -382,18 +387,19 @@ void activateDevCheat() {
     playerInventory.add(0, new Item(
       "item_dev_sword",
       "★開發者之劍",
-      "使用後開啟永久無敵並秒殺敵怪",
+      "使用後對敵怪造成一擊秒殺",
       "dev_sword",
       999999,
       99
     ));
   }
 
-  statusLog = "【DEV】已獲得「★開發者之劍」（戰鬥中打開背包使用即可無敵秒殺）！";
+  statusLog = "【DEV】已啟動無敵模式（God Mode），並獲得「★開發者之劍」（使用道具才秒殺）！";
   if (gameState == 1) {
-    currentDialogue = "* 【系統後門已觸發】「★開發者之劍」已放入你的背包！\n* 打開 [ 背包物品 ] 使用它即可開啟無敵並秒殺敵人。";
+    currentDialogue = "* 【系統後門已觸發】已立即獲得無敵模式（God Mode）且血量／能量全滿！\n* 「★開發者之劍」已放入背包，想秒殺敵人時再打開 [ 背包物品 ] 使用即可。";
   }
 }
+
 
 // ============================================
 // 世界地圖檢視介面（右下角設定按鈕左側）

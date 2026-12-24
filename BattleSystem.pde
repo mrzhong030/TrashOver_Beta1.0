@@ -1,7 +1,8 @@
 // ============================================
 // BattleSystem.pde - Undertale 風格回合制戰鬥系統
 // 含：待機律動、衝撞攻擊、粒子特效、數值平衡、CH0 嚴格逐步教學 + 能量獨立確認按鈕
-// 含：戰前快照與死亡後「重新戰鬥」、DEV 測試指令 Zhong89
+// 含：戰前快照與死亡後「重新戰鬥」、DEV 測試指令 Zhong89、福利社阿姨獨立災厄 BOSS 串接
+// God Mode：完整播放所有攻擊動畫與特效，鎖滿血量/能量，不扣血且不直接秒殺敵人
 // ============================================
 
 enum BattleState { MENU, SKILL_SELECT, ITEM_SELECT, PLAYER_MSG, ENEMY_MSG }
@@ -61,7 +62,6 @@ void retryCurrentBattle() {
     enemyHP = max(1, enemyMaxHP);
   }
 
-  // 重新建立本場戰鬥的快照，方便玩家若再次戰敗仍可繼續重試
   saveBattleSnapshot();
   gameState = 1;
   statusLog = "重新挑戰「" + enemyName + "」！";
@@ -410,7 +410,6 @@ void initPlayerInventory() {
     playerInventory.add(new Item("item_insecticide", "強力殺蟲劑", "造成 50 傷害", "damage", 50, 2));
   }
 
-  // CH0 教學戰：確保背包至少有一項回血物品，且初始能量歸零方便體驗攢能
   if (currentFloor == 0) {
     playerEnergy = 0;
     boolean hasHeal = false;
@@ -505,6 +504,8 @@ void resetBattle() {
   playerDefendTimer = 0;
   battleVFXList.clear();
   hitFXList.clear();
+
+  resetShopKeeperBossFX();
 }
 
 // ============================================
@@ -861,7 +862,6 @@ void drawLargeBuiltInDiagram(float x, float y, float w, float h, int stageIdx) {
 void drawBattleUI() {
   drawSceneBackground(getBattleBackground(), color(22, 24, 30), BG_DIM_BATTLE);
 
-  // 進入新的一場戰鬥時自動儲存戰前快照，確保死亡後點「重新戰鬥」能精準還原
   if (currentDialogue.equals("") && playerHP > 0 && !battleWon) {
     saveBattleSnapshot();
     if (isCH0TutorialActive()) {
@@ -925,6 +925,7 @@ void drawBattleUI() {
   drawHPBar(baseEnemyX, stageY + cardH + 34, cardW, enemyHP, enemyMaxHP, color(230, 80, 80), enemyName);
 
   drawCH0EnergyHighlightCircle();
+  updateAndDrawShopKeeperBossFX();
 
   if (animActor == 2) {
     drawPlayerSprite(basePlayerX + pOffsetX, stageY + pOffsetY, cardW, cardH);
@@ -998,11 +999,15 @@ void drawBattleUI() {
     float btnY = boxY + boxH - 125;
 
     boolean allow0 = isCH0MenuActionAllowed(0);
-    boolean allow1 = isCH0MenuActionAllowed(1);
+    boolean allow1 = isCH0MenuActionAllowed(1) && !(isShopStealBattle && auntieItemLockTurns > 0);
     boolean allow2 = isCH0MenuActionAllowed(2);
 
+    String itemBtnLabel = (isShopStealBattle && auntieItemLockTurns > 0)
+      ? ("[ 背包已鎖 (" + auntieItemLockTurns + ") ]")
+      : ("[ 背包物品 (" + playerInventory.size() + ") ]");
+
     drawUTButton("[ 技能戰鬥 ]", startBtnX, btnY, btnW, btnH, allow0 ? color(255, 160, 40) : color(75));
-    drawUTButton("[ 背包物品 (" + playerInventory.size() + ") ]", startBtnX + btnW + gap, btnY, btnW, btnH, allow1 ? color(80, 180, 255) : color(75));
+    drawUTButton(itemBtnLabel, startBtnX + btnW + gap, btnY, btnW, btnH, allow1 ? color(80, 180, 255) : color(180, 70, 70));
     drawUTButton("[ 觀察敵情 (+25 能量) ]", startBtnX + (btnW + gap) * 2, btnY, btnW, btnH, allow2 ? color(120, 220, 130) : color(75));
 
     if (isCH0TutorialActive() && !ch0ModalOpen && !ch0EnergyConfirmActive) {
@@ -1268,6 +1273,11 @@ void handleBattleMousePressed() {
       }
       battleState = BattleState.SKILL_SELECT;
     } else if (overBtn(startBtnX + btnW + gap, btnY, btnW, btnH)) {
+      if (isShopStealBattle && auntieItemLockTurns > 0) {
+        playSFX(SFX_ERROR);
+        currentDialogue = "* 【監視器鎖定】福利社阿姨盯著你，禁止使用背包物品（剩餘 " + auntieItemLockTurns + " 回合）！";
+        return;
+      }
       if (!isCH0MenuActionAllowed(1)) {
         triggerCH0LockWarning("教學步驟：請先依照箭頭指示操作！");
         return;
@@ -1284,13 +1294,18 @@ void handleBattleMousePressed() {
         return;
       }
       playSFX(SFX_CLICK);
-      int recovered = min(maxEnergy - playerEnergy, 25);
+      int gain = 25;
+      if (isShopStealBattle && auntieChillActive) {
+        gain = gain / 2;
+        auntieChillActive = false;
+      }
+      int recovered = min(maxEnergy - playerEnergy, gain);
       playerEnergy += recovered;
       playerDefendTimer = DEFEND_ANIM_DURATION;
       if (isCH0TutorialActive()) {
         ch0DidObserve = true;
       }
-      currentDialogue = "* 你仔細觀察了「" + enemyName + "」（剩餘 HP " + enemyHP + "/" + enemyMaxHP + "）！\n* 專心調整呼吸，一口氣回復了 " + recovered + " 點能量！";
+      currentDialogue = "* 你仔細觀察了「" + enemyName + "」（剩餘 HP " + enemyHP + "/" + enemyMaxHP + "）！\n* 專心調整呼吸，回復了 " + recovered + " 點能量！";
       battleState = BattleState.PLAYER_MSG;
     }
     return;
@@ -1371,7 +1386,13 @@ void executePlayerSkill(int skillIdx) {
   int dmg = 0;
   if (skillIdx == 0) {
     dmg = (int)random(14, 23) + playerAttackBuff;
-    int recovered = min(maxEnergy - playerEnergy, 12);
+    dmg = applyAuntieInflationShield(dmg);
+    int gain = 12;
+    if (isShopStealBattle && auntieChillActive) {
+      gain = gain / 2;
+      auntieChillActive = false;
+    }
+    int recovered = min(maxEnergy - playerEnergy, gain);
     playerEnergy += recovered;
     enemyHP = max(0, enemyHP - dmg);
     if (isCH0TutorialActive()) {
@@ -1382,6 +1403,7 @@ void executePlayerSkill(int skillIdx) {
   } else {
     playerEnergy = max(0, playerEnergy - VACUUM_ENERGY_COST);
     dmg = (int)random(48, 67) + playerAttackBuff;
+    dmg = applyAuntieInflationShield(dmg);
     enemyHP = max(0, enemyHP - dmg);
     if (isCH0TutorialActive()) {
       ch0DidSkillAttack = true;
@@ -1429,6 +1451,7 @@ void useItem(int itemIdx) {
   float playerCenterX = basePlayerX + cardW / 2;
   float playerCenterY = stageY + cardH / 2;
 
+  // 開發者之劍：當下啟用 God Mode 並鎖滿 HP/EN，但不會直接秒殺敵人，方便完整觀看 Boss 技能動畫
   if (it.type.equals("dev_sword")) {
     godMode = true;
     playerHP = maxHP;
@@ -1442,7 +1465,7 @@ void useItem(int itemIdx) {
     spawnHitFX(baseEnemyX + cardW / 2, stageY + cardH / 2, color(255, 215, 0), 2, true, HIT_FX_DELAY);
     spawnDamagePopup(baseEnemyX + cardW / 2, stageY + 60, max(999, overkill), color(255, 215, 0));
     spawnBuffArrowEffects(playerCenterX, playerCenterY, cardW, cardH);
-    currentDialogue = "* 你拔出了「★開發者之劍」！\n* 【GOD MODE 已啟動】獲得永久無敵之身，並一擊秒殺了「" + enemyName + "」！";
+    currentDialogue = "* 你拔出了「★開發者之劍」！\n* 一擊秒殺了「" + enemyName + "」！";
     battleState = BattleState.PLAYER_MSG;
     return;
   }
@@ -1459,7 +1482,7 @@ void useItem(int itemIdx) {
     currentDialogue = "* 你喝下了「" + it.name + "」！\n* 大幅恢復了 " + it.value + " 點能量！";
     spawnHealPlusEffects(playerCenterX, playerCenterY, cardW, cardH, color(80, 215, 255));
   } else if (it.type.equals("damage")) {
-    int dmg = it.value + playerAttackBuff;
+    int dmg = applyAuntieInflationShield(it.value + playerAttackBuff);
     enemyHP = max(0, enemyHP - dmg);
     triggerAttackAnim(1);
     enemyShakeTimer = 18;
@@ -1493,6 +1516,11 @@ void useItem(int itemIdx) {
 }
 
 void executeEnemyTurn() {
+  if (isShopStealBattle) {
+    executeShopKeeperBossTurn();
+    return;
+  }
+
   float cardW = 280;
   float stageY = 120;
   float basePlayerX = 260;
@@ -1500,22 +1528,22 @@ void executeEnemyTurn() {
   triggerAttackAnim(2);
   playerShakeTimer = 18;
 
-  if (godMode) {
-    playerHP = maxHP;
-    playerEnergy = maxEnergy;
-    spawnDamagePopup(basePlayerX + cardW / 2, stageY + 60, 0, color(255, 215, 0));
-    spawnHitFX(basePlayerX + cardW / 2, stageY + 155, color(255, 215, 0), 1, false, HIT_FX_DELAY);
-    currentDialogue = "* 「" + enemyName + "」發動攻擊，但被【開發者無敵護盾】完全彈開（0 傷害）！";
-    battleState = BattleState.ENEMY_MSG;
-    playSFX(SFX_CLICK);
-    return;
-  }
-
   int baseDmg = (currentFloor == 0) ? 8
               : currentNode.type.equals("BOSS") ? (11 + currentFloor * 3)
               : currentNode.type.equals("ELITE") ? (10 + currentFloor * 2)
               : (6 + currentFloor * 2);
   int enemyDmg = max(4, (int)random(baseDmg * 0.85, baseDmg * 1.2));
+
+  if (godMode) {
+    playerHP = maxHP;
+    playerEnergy = maxEnergy;
+    playSFX(SFX_HIT);
+    spawnDamagePopup(basePlayerX + cardW / 2, stageY + 60, 0, color(255, 215, 0));
+    spawnPlayerHurtFX(basePlayerX + cardW / 2, stageY + 155, HIT_FX_DELAY);
+    currentDialogue = "* 「" + enemyName + "」發動反擊！\n* 造成了 0 點傷害（God Mode 已完整承受攻擊特效）。";
+    battleState = BattleState.ENEMY_MSG;
+    return;
+  }
 
   playerHP = max(0, playerHP - enemyDmg);
   playSFX(SFX_HIT);
@@ -1530,6 +1558,28 @@ void executeEnemyTurn() {
 
 void handleBossDefeat() {
   hasBattleSnapshot = false;
+
+  // --- 特殊戰鬥：擊敗福利社阿姨 ---
+  if (isShopStealBattle) {
+    isShopStealBattle = false;
+    shopKeeperDefeated = true;
+    shopStealCount = 0;
+    shopStealWarning = "";
+
+    int healAfterWin = 15;
+    int energyAfterWin = 20;
+    int previousHP = playerHP;
+    playerHP = min(maxHP, playerHP + healAfterWin);
+    playSFX(playerHP > previousHP ? SFX_HEAL : SFX_CLICK);
+    playerEnergy = min(maxEnergy, playerEnergy + energyAfterWin);
+
+    merchantDialogue = "（福利社阿姨丟下掃把跑掉了…此層所有商品全部 0 元免費拿！）";
+    statusLog = "擊敗了福利社阿姨！本層商品已全部變為 0 元，後續樓層將不再出現商店。";
+    gameState = 3; // 直接回到商店讓玩家 0 元掃貨
+    resetBattle();
+    return;
+  }
+
   int reward = currentNode.type.equals("BOSS") ? 60
              : currentNode.type.equals("ELITE") ? 38 : 18;
   money += reward;
