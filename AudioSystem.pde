@@ -332,6 +332,12 @@ void clearScriptCustomAudio() {
 }
 
 AudioTrack getSceneBGM() {
+  if (gameState == STATE_INNER) {
+    return bgmTracks[0];
+  }
+  if (auntieDeathActive || bossDeathActive) {
+    return null; // Boss 擊殺動畫期間停歌
+  }
   if (gameState == 5 && scriptBGMTrack != null) {
     return scriptBGMTrack;
   }

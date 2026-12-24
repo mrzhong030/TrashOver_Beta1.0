@@ -8,7 +8,7 @@ String backpackMsg = "";
 
 // 戰鬥(1)與結束畫面(4)不可開背包
 boolean canOpenBackpack() {
-  return gameState == 0 || gameState == 2 || gameState == 3;
+  return gameState == 0 || gameState == 2 || gameState == 3 || gameState == STATE_INNER;
 }
 
 void toggleBackpack() {

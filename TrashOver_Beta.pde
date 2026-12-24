@@ -35,15 +35,15 @@ PImage imgWorldMap = null;
 boolean worldMapChecked = false;
 boolean worldMapOpen = false;
 
-// 各樓層在 data/map.png 上的相對位置 {u, v} (0.0~1.0)
+// 各樓層在 data/map.png 上的像素座標 {x, y}（以原始圖片大小為準）
 // 對應：Ch.0 坎浦爾市 -> Ch.1 蘭貝爾堡 -> Ch.2 烏爾巴拉 -> Ch.3 魯米肯塔 -> Ch.4 蘇拉格勒
 // （第 5 層為 2010 現實宿舍，不在異世界地圖上，以特殊提示條顯示）
 final float[][] WORLD_MAP_POS = {
-  {0.265, 0.295}, // 0: 坎浦爾市 (Kampunur)
-  {0.265, 0.215}, // 1: 蘭貝爾堡 (特蘭撒王國北方)
-  {0.470, 0.530}, // 2: 烏爾巴拉 (Urbara)
-  {0.655, 0.085}, // 3: 魯米肯塔 (Lumikentta)
-  {0.365, 0.425}  // 4: 蘇拉格勒 (利雅烏波帝國北邊)
+  {813, 763},    // 0: 坎浦爾市 (Kampunur)
+  {1231, 997},   // 1: 蘭貝爾堡 ★暫放在坎浦爾和烏爾巴拉中間，請換成正確座標
+  {1649, 1231},  // 2: 烏爾巴拉 (Urbara)
+  {2286, 276},   // 3: 魯米肯塔 (Lumikentta)
+  {1835, 619}    // 4: 蘇拉格勒 (利雅烏波帝國北邊)
 };
 
 final String[] WORLD_MAP_LABELS = {
@@ -202,6 +202,8 @@ void draw() {
     drawTheEndScreen();
   } else if (gameState == STATE_CLEAR) {
     drawClearScreen();
+  } else if (gameState == STATE_INNER) {
+    drawInnerWorld();
   } else if (gameState == 0) {
     drawMap();
   } else if (gameState == 5) {
@@ -220,12 +222,15 @@ void draw() {
 
   // 左下角技能商店圖示（先畫，讓其他面板的遮罩能蓋住它）
   drawSkillShopIcon();
+  drawRelicButton();
 
   // 畫背包系統、音訊設定按鈕／面板與世界地圖按鈕／面板
   drawBackpackOverlay();
   drawAudioSettingsOverlay();
   drawWorldMapOverlay();
   drawSkillShopPanel();
+  if (!canOpenBackpack()) relicBagOpen = false;
+  drawRelicBag();
 
   // DEV 樓層／劇情快速傳送面板（輸入 Zhong67 開啟）
   drawFloorWarpOverlay();
@@ -268,11 +273,14 @@ void mousePressed() {
   if (handleFloorWarpMousePressed()) return;
   if (gameState == STATE_MAIN_MENU) { handleMainMenuMousePressed(); return; }
   if (gameState == STATE_NAME_INPUT) { handleNameInputMousePressed(); return; }
+  if (handleRelicMousePressed()) return;
   if (handleSkillShopMousePressed()) return;
   if (handleWorldMapMousePressed()) return;
   if (handleAudioSettingsMousePressed()) return;
   if (handleBackpackMousePressed()) return;
-  if (gameState == STATE_CLEAR) {
+  if (gameState == STATE_INNER) {
+    handleInnerWorldMousePressed();
+  } else if (gameState == STATE_CLEAR) {
     handleClearScreenMousePressed();
   } else if (gameState == 0) {
     handleMapMousePressed();
@@ -293,7 +301,7 @@ void mousePressed() {
 
 void mouseDragged() {
   updateViewportTransform();
-  if (pauseMenuOpen || floorWarpOpen || worldMapOpen || skillShopOpen) return;
+  if (pauseMenuOpen || floorWarpOpen || worldMapOpen || skillShopOpen || relicBagOpen) return;
   if (gameState == STATE_MAIN_MENU) { handleMainMenuMouseDragged(); return; }
   if (handleAudioSettingsMouseDragged()) return;
   if (gameState == 0) {
@@ -303,7 +311,7 @@ void mouseDragged() {
 
 void mouseReleased() {
   updateViewportTransform();
-  if (pauseMenuOpen || floorWarpOpen || worldMapOpen || skillShopOpen) return;
+  if (pauseMenuOpen || floorWarpOpen || worldMapOpen || skillShopOpen || relicBagOpen) return;
   if (gameState == STATE_MAIN_MENU) { handleMainMenuMouseReleased(); return; }
   if (handleAudioSettingsMouseReleased()) return;
   if (gameState == 0) {
@@ -312,7 +320,7 @@ void mouseReleased() {
 }
 
 void mouseWheel(MouseEvent event) {
-  if (pauseMenuOpen || floorWarpOpen || backpackOpen || worldMapOpen || skillShopOpen) return;
+  if (pauseMenuOpen || floorWarpOpen || backpackOpen || worldMapOpen || skillShopOpen || relicBagOpen) return;
   if (gameState == 0) {
     handleMapMouseWheel(event.getCount());
   }
@@ -325,6 +333,10 @@ void keyPressed() {
   }
   if (key == ESC) {
     key = 0;
+    if (relicBagOpen) {
+      relicBagOpen = false;
+      return;
+    }
     if (skillShopOpen) {
       toggleSkillShop();
       return;
@@ -347,6 +359,7 @@ void keyPressed() {
   // [ 和 ]：即時調整目前場景（戰鬥或劇情）的背景壓暗程度
   if (key == '[' && adjustBackgroundDim(-1)) return;
   if (key == ']' && adjustBackgroundDim(1)) return;
+  if (relicBagOpen) return;
   if (!skillShopOpen) handleBackpackKey();
   if ((key == 'm' || key == 'M') && canOpenBackpack() && !skillShopOpen) {
     toggleWorldMap();
@@ -512,17 +525,17 @@ void drawWorldMapPanel() {
     // --- 繪製已走過路線（虛線）與各層地標 ---
     int maxShownFloor = min(currentFloor, WORLD_MAP_POS.length - 1);
     for (int f = 0; f < maxShownFloor; f++) {
-      float x1 = mapLeft + WORLD_MAP_POS[f][0] * drawW;
-      float y1 = mapTop  + WORLD_MAP_POS[f][1] * drawH;
-      float x2 = mapLeft + WORLD_MAP_POS[f + 1][0] * drawW;
-      float y2 = mapTop  + WORLD_MAP_POS[f + 1][1] * drawH;
+      float x1 = mapLeft + WORLD_MAP_POS[f][0] * scale;
+      float y1 = mapTop  + WORLD_MAP_POS[f][1] * scale;
+      float x2 = mapLeft + WORLD_MAP_POS[f + 1][0] * scale;
+      float y2 = mapTop  + WORLD_MAP_POS[f + 1][1] * scale;
       drawDashedMapLine(x1, y1, x2, y2, color(255, 110, 60, 210));
     }
 
     // 畫已探索的舊點
     for (int f = 0; f < min(currentFloor, WORLD_MAP_POS.length); f++) {
-      float px = mapLeft + WORLD_MAP_POS[f][0] * drawW;
-      float py = mapTop  + WORLD_MAP_POS[f][1] * drawH;
+      float px = mapLeft + WORLD_MAP_POS[f][0] * scale;
+      float py = mapTop  + WORLD_MAP_POS[f][1] * scale;
       fill(70, 70, 80, 220);
       stroke(255);
       strokeWeight(2.5);
@@ -531,8 +544,8 @@ void drawWorldMapPanel() {
 
     // 畫目前所在位置（呼吸紅圈 + 標籤）
     if (currentFloor >= 0 && currentFloor < WORLD_MAP_POS.length) {
-      float px = mapLeft + WORLD_MAP_POS[currentFloor][0] * drawW;
-      float py = mapTop  + WORLD_MAP_POS[currentFloor][1] * drawH;
+      float px = mapLeft + WORLD_MAP_POS[currentFloor][0] * scale;
+      float py = mapTop  + WORLD_MAP_POS[currentFloor][1] * scale;
       float pulse = sin(frameCount * 0.12) * 6;
 
       // 外擴呼吸光圈
